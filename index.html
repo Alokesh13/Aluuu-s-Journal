@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="A trading journal that works out every figure from the trades you save." />
+    <meta name="theme-color" content="#0b0a0f" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f0d15'/%3E%3Cg fill='%23b086f5'%3E%3Crect x='7' y='17' width='4' height='8' rx='1.4'/%3E%3Crect x='14' y='7' width='4' height='8' rx='1.4'/%3E%3Crect x='21' y='7' width='4' height='8' rx='1.4'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <title>Dashboard · Fillbook</title>
+    <script>
+      // Applies the saved theme before first paint, so it never flashes.
+      try {
+        var user = localStorage.getItem("fillbook.user");
+        var prefs = JSON.parse(localStorage.getItem("fillbook." + user + ".prefs") || "{}");
+        var root = document.documentElement;
+      if (prefs.theme) root.dataset.theme = prefs.theme;
+      if (prefs.bgTone) root.dataset.bg = prefs.bgTone;
+      if (prefs.cardStyle) root.dataset.style = prefs.cardStyle;
+      if (prefs.radius) root.style.setProperty("--radius-card", prefs.radius + "px");
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
