@@ -2,8 +2,6 @@ import { Plus, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { CLEAR_FILTERS } from "../../lib/filters";
 import { count } from "../../lib/format";
-import { navigate } from "../../lib/router";
-import { actions } from "../../lib/store";
 import { useView } from "../../lib/view";
 import { AccountForm } from "../forms/AccountForm";
 import { useDialogs } from "../forms/dialogs";
@@ -46,7 +44,7 @@ function Empty({ title, text, children }: { title: string; text: ReactNode; chil
   );
 }
 
-/** Nothing recorded yet: either create an account or start from demo trades. */
+/** Nothing recorded yet: add or import trades, or create an account for them. */
 export function FirstAccount() {
   const { workspace } = useView();
   const { openImport, openTrade } = useDialogs();
@@ -56,7 +54,7 @@ export function FirstAccount() {
       text={
         workspace.trades.length
           ? "Balances and drawdown are measured from its starting balance. You can add more accounts later."
-          : "Add your first trade, import a CSV, or start from a year of demo trades to see how everything works."
+          : "Add your first trade or import a CSV. Every figure is worked out from the trades you save."
       }
     >
       {workspace.trades.length ? (
@@ -72,21 +70,6 @@ export function FirstAccount() {
             Import CSV
           </Button>
         </div>
-      )}
-      {!workspace.trades.length && (
-        <p className="mt-5 text-[13px] text-fg-2">
-          <button
-            type="button"
-            onClick={() => {
-              actions.seedSample();
-              navigate("/dashboard");
-            }}
-            className="font-medium text-accent-text hover:underline"
-          >
-            Use demo trades
-          </button>{" "}
-          to look around first.
-        </p>
       )}
     </Empty>
   );

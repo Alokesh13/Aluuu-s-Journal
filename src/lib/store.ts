@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { buildSample } from "./sample";
 import type {
   Account,
   DayKey,
@@ -77,12 +76,12 @@ const DEFAULT_PREFS: Prefs = {
 
 const EMPTY: Workspace = { accounts: [], trades: [], journal: {}, readingList: [] };
 
-/** A first visit opens on demo trades, which can be erased or replaced at any time. */
+/** A first visit opens on an empty journal. */
 function load(): State {
   const saved = readJson<Workspace>("workspace");
   return {
     prefs: { ...DEFAULT_PREFS, ...readJson<Partial<Prefs>>("prefs") },
-    workspace: saved ?? { ...EMPTY, ...buildSample() },
+    workspace: saved ?? EMPTY,
   };
 }
 
@@ -133,9 +132,6 @@ export const actions = {
   },
   clearWorkspace() {
     saveWorkspace(EMPTY);
-  },
-  seedSample() {
-    saveWorkspace({ ...EMPTY, ...buildSample() });
   },
   saveAccount(account: Omit<Account, "id"> & { id?: string }): string {
     const id = account.id ?? makeId();
