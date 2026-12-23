@@ -1,5 +1,6 @@
 import { Download, FileUp } from "lucide-react";
 import { useRef, useState } from "react";
+import { NeedsAccount } from "../components/forms/AccountForm";
 import { ImportForm } from "../components/forms/ImportForm";
 import { HeaderBar } from "../components/shell/HeaderBar";
 import { Button, ConfirmButton, Panel } from "../components/ui";
@@ -119,7 +120,9 @@ function UploadPage() {
       <div className="grid max-w-3xl gap-3 px-4 pt-3 pb-6 @min-[60rem]/main:px-6">
         <Panel title="Import trades">
           <div className="px-4 pb-4">
-            <ImportForm onDone={() => setMessage(null)} />
+            <NeedsAccount>
+              <ImportForm onDone={() => setMessage(null)} />
+            </NeedsAccount>
           </div>
         </Panel>
         <Panel title="Restore a backup">

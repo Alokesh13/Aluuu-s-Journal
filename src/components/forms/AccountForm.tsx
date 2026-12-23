@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { money } from "../../lib/format";
-import { actions } from "../../lib/store";
+import { actions, useStore, workspaceOf } from "../../lib/store";
 import { CURRENCIES, type Account, type Currency } from "../../lib/types";
 import { Button, Field } from "../ui";
 
@@ -10,6 +10,20 @@ export const readNumber = (raw: string): number | null => {
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 };
+
+/** Trades belong to an account, so the first one is created before anything else. */
+export function NeedsAccount({ children }: { children: ReactNode }) {
+  const { accounts } = useStore(workspaceOf);
+  if (accounts.length) return children;
+  return (
+    <div className="grid gap-4">
+      <p className="text-pretty text-fg-2">
+        Create an account first. Every trade belongs to one, and balances are measured from its starting balance.
+      </p>
+      <AccountForm submitLabel="Create account and continue" onDone={() => {}} />
+    </div>
+  );
+}
 
 export function AccountForm({
   account,
