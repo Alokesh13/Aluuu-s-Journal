@@ -1,91 +1,69 @@
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { DialogProvider } from "./components/forms/dialogs";
 import { Sidebar, TabBar } from "./components/shell/Sidebar";
 import { navigate } from "./lib/router";
+import { SAMPLE_VIEW } from "./lib/sample";
 import { useView, ViewProvider } from "./lib/view";
 import { DashboardPage } from "./pages/DashboardPage";
-import { DataPage } from "./pages/DataPage";
 import { JournalPage } from "./pages/JournalPage";
-import { LibraryPage } from "./pages/LibraryPage";
 import { LogPage } from "./pages/LogPage";
+import { NotebookPage } from "./pages/NotebookPage";
 import { PlaybookPage } from "./pages/PlaybookPage";
 import { ProgressPage } from "./pages/ProgressPage";
+import { ReadingListPage } from "./pages/ReadingListPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { ToolsPage } from "./pages/ToolsPage";
 import { TradePage } from "./pages/TradePage";
 
-interface Entry {
-  title: string;
-  render: () => ReactNode;
-}
-
-const PAGES: Record<string, Entry> = {
-  "/dashboard": { title: "Dashboard", render: () => <DashboardPage /> },
-  "/journal": { title: "Daily journal", render: () => <JournalPage /> },
-  "/log": { title: "Trade log", render: () => <LogPage /> },
-  "/reports": { title: "Reports", render: () => <ReportsPage /> },
-  "/playbook": { title: "Playbook", render: () => <PlaybookPage /> },
-  "/progress": { title: "Progress tracker", render: () => <ProgressPage /> },
-  "/settings": { title: "Settings", render: () => <SettingsPage /> },
+const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
+  "/dashboard": { title: "Dashboard", Page: DashboardPage },
+  "/journal": { title: "Daily journal", Page: JournalPage },
+  "/log": { title: "Trade log", Page: LogPage },
+  "/reports": { title: "Reports", Page: ReportsPage },
+  "/playbook": { title: "Playbook", Page: PlaybookPage },
+  "/progress": { title: "Progress tracker", Page: ProgressPage },
+  "/review/winning-trades": { title: "Winning trades", Page: () => <ReviewPage mode="winning-trades" /> },
+  "/review/winning-entries": { title: "Winning entries", Page: () => <ReviewPage mode="winning-entries" /> },
+  "/review/losing-trades": { title: "Losing trades", Page: () => <ReviewPage mode="losing-trades" /> },
+  "/review/losing-entries": { title: "Losing entries", Page: () => <ReviewPage mode="losing-entries" /> },
+  "/notebook": { title: "Notebook", Page: NotebookPage },
+  "/reading-list": { title: "Reading list", Page: ReadingListPage },
+  "/tools": { title: "Tools", Page: ToolsPage },
+  "/settings": { title: "Settings", Page: SettingsPage },
 };
-
-const REVIEW_KINDS = ["winning-trades", "winning-entries", "losing-trades", "losing-entries"] as const;
-const REVIEW_TITLES: Record<string, string> = {
-  "winning-trades": "Winning trades",
-  "winning-entries": "Winning entries",
-  "losing-trades": "Losing trades",
-  "losing-entries": "Losing entries",
-};
-const LIBRARY_KINDS = ["notebook", "reading-list"] as const;
-const DATA_KINDS = ["download", "upload"] as const;
-
-function resolve(path: string): Entry | null {
-  if (PAGES[path]) return PAGES[path];
-  const [, family, kind] = path.split("/");
-  if (family === "review" && (REVIEW_KINDS as readonly string[]).includes(kind))
-    return { title: REVIEW_TITLES[kind], render: () => <ReviewPage key={kind} kind={kind as (typeof REVIEW_KINDS)[number]} /> };
-  if (family === "library" && (LIBRARY_KINDS as readonly string[]).includes(kind))
-    return {
-      title: kind === "notebook" ? "Notebook" : "Reading list",
-      render: () => <LibraryPage key={kind} kind={kind as (typeof LIBRARY_KINDS)[number]} />,
-    };
-  if (family === "data" && (DATA_KINDS as readonly string[]).includes(kind))
-    return {
-      title: kind === "download" ? "Download data" : "Upload data",
-      render: () => <DataPage key={kind} kind={kind as (typeof DATA_KINDS)[number]} />,
-    };
-  return null;
-}
 
 function Shell() {
-  const { path, prefs } = useView();
+  const { path, prefs, workspaceId, workspace } = useView();
   const tradeId = path.match(/^\/trade\/([^/]+)$/)?.[1];
-  const entry = tradeId ? null : resolve(path);
+  const page = PAGES[path];
 
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = prefs.theme;
-    root.dataset.bg = prefs.bgTone;
-    root.dataset.style = prefs.cardStyle;
-    root.style.setProperty("--radius-card", `${prefs.radius}px`);
+    root.dataset.density = prefs.density;
+    root.dataset.radius = prefs.radius;
+    // No chosen accent follows the theme: bronze on paper, violet elsewhere.
+    root.dataset.accent = prefs.accent ?? (prefs.theme === "light" ? "bronze" : "violet");
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", getComputedStyle(root).getPropertyValue("--bg").trim());
-  }, [prefs.theme, prefs.bgTone, prefs.cardStyle, prefs.radius]);
+  }, [prefs.theme, prefs.density, prefs.radius, prefs.accent]);
 
   useEffect(() => {
-    document.title = `${entry?.title ?? "Trade"} · Aluuu's Journal`;
-  }, [entry]);
+    document.title = `${page?.title ?? "Trade"} · Aluuu's Journal`;
+  }, [page]);
 
   // An unknown address goes to the dashboard rather than to a dead end.
-  const lost = !entry && !tradeId;
+  const lost = !page && !tradeId;
   useEffect(() => {
-    if (lost) navigate("/dashboard", { replace: true });
-  }, [lost]);
+    if (lost)
+      navigate(workspaceId === "sample" && workspace.loaded ? SAMPLE_VIEW : "/dashboard", { replace: true });
+  }, [lost, workspaceId, workspace.loaded]);
 
   return (
-    <div className="@container/app">
+    <div className="app-shell @container/app min-h-dvh w-full bg-bg">
       <button
         type="button"
         onClick={() => document.getElementById("main")?.focus()}
@@ -93,10 +71,10 @@ function Shell() {
       >
         Skip to content
       </button>
-      <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] @min-[44rem]/app:grid-cols-[3.75rem_minmax(0,1fr)] @min-[66rem]/app:grid-cols-[14rem_minmax(0,1fr)] print:block">
+      <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] @min-[44rem]/app:grid-cols-[15.5rem_minmax(0,1fr)] print:block">
         <Sidebar />
-        <main id="main" tabIndex={-1} className="@container/main min-w-0 outline-none">
-          {tradeId ? <TradePage key={tradeId} id={tradeId} /> : entry?.render()}
+        <main id="main" tabIndex={-1} className="@container/main min-w-0 border-l border-line outline-none @max-[43.99rem]/app:border-l-0">
+          {tradeId ? <TradePage key={tradeId} id={tradeId} /> : page && <page.Page />}
         </main>
       </div>
       <TabBar />
