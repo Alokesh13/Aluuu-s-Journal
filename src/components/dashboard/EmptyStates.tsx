@@ -2,8 +2,6 @@ import { Plus, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { CLEAR_FILTERS } from "../../lib/filters";
 import { count } from "../../lib/format";
-import { navigate } from "../../lib/router";
-import { actions } from "../../lib/store";
 import { useView } from "../../lib/view";
 import { AccountForm } from "../forms/AccountForm";
 import { useDialogs } from "../forms/dialogs";
@@ -46,47 +44,31 @@ function Empty({ title, text, children }: { title: string; text: ReactNode; chil
   );
 }
 
-/** Nothing recorded yet: either create an account or start from demo trades. */
+/** Nothing recorded yet: the journal opens here on a first visit. */
 export function FirstAccount() {
   const { workspace } = useView();
-  const { openImport, openTrade } = useDialogs();
+  const { openImport } = useDialogs();
   return (
     <Empty
-      title={workspace.trades.length ? "Create your first account" : "This journal is empty"}
-      text={
-        workspace.trades.length
-          ? "Balances and drawdown are measured from its starting balance. You can add more accounts later."
-          : "Add your first trade, import a CSV, or start from a year of demo trades to see how everything works."
-      }
+      title="Create your first account"
+      text="Balances and drawdown are measured from its starting balance. You can add more accounts later."
     >
       {workspace.trades.length ? (
         <AccountForm onDone={() => {}} />
       ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => openTrade()}>
-            <Plus size={15} aria-hidden />
-            Add trade
-          </Button>
-          <Button onClick={openImport}>
-            <Upload size={15} aria-hidden />
-            Import CSV
-          </Button>
+        <div className="grid gap-5">
+          <AccountForm
+            onDone={() => {}}
+            submitLabel="Create account"
+          />
+          <div className="border-t border-line pt-4">
+            <p className="mb-2.5 text-[13px] text-fg-2">Already have a journal elsewhere?</p>
+            <Button onClick={openImport}>
+              <Upload size={15} aria-hidden />
+              Import CSV
+            </Button>
+          </div>
         </div>
-      )}
-      {!workspace.trades.length && (
-        <p className="mt-5 text-[13px] text-fg-2">
-          <button
-            type="button"
-            onClick={() => {
-              actions.seedSample();
-              navigate("/dashboard");
-            }}
-            className="font-medium text-accent-text hover:underline"
-          >
-            Use demo trades
-          </button>{" "}
-          to look around first.
-        </p>
       )}
     </Empty>
   );
