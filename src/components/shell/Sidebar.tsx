@@ -131,6 +131,8 @@ function Group({ label, items }: { label: string; items: Item[] }) {
 
 export function Sidebar() {
   const { openTrade } = useDialogs();
+  const { workspace } = useView();
+  const hasAccount = workspace.accounts.length > 0;
   return (
     <aside className="no-print sticky top-0 hidden h-dvh flex-col gap-3 overflow-y-auto border-r border-line px-2.5 pt-3.5 pb-3 @min-[44rem]/app:flex @min-[66rem]/app:px-3">
       <Link
@@ -147,7 +149,13 @@ export function Sidebar() {
         </span>
       </Link>
 
-      <button type="button" onClick={() => openTrade()} className={buttonClass("primary", "w-full")}>
+      <button
+        type="button"
+        onClick={() => openTrade()}
+        disabled={!hasAccount}
+        title={hasAccount ? undefined : "Create an account first"}
+        className={buttonClass("primary", "w-full")}
+      >
         <Plus size={16} strokeWidth={2.2} aria-hidden />
         <span className="sr-only @min-[66rem]/app:not-sr-only">Add trade</span>
       </button>
@@ -176,7 +184,8 @@ export function Sidebar() {
 
 /** Bottom navigation for narrow containers, where the sidebar has no room. */
 export function TabBar() {
-  const { path, href } = useView();
+  const { path, href, workspace } = useView();
+  const hasAccount = workspace.accounts.length > 0;
   const { openTrade } = useDialogs();
   const [open, setOpen] = useState(false);
   const items = [MAIN[0], MAIN[2], MAIN[3]];
@@ -205,7 +214,12 @@ export function TabBar() {
         <li>{link(MAIN[0])}</li>
         <li>{link(MAIN[2])}</li>
         <li>
-          <button type="button" className={tab(false)} onClick={() => openTrade()}>
+          <button
+            type="button"
+            className={tab(false)}
+            disabled={!hasAccount}
+            onClick={() => openTrade()}
+          >
             <span className="grid size-[19px] place-items-center rounded-md bg-accent text-on-accent">
               <Plus size={15} strokeWidth={2.4} aria-hidden />
             </span>
