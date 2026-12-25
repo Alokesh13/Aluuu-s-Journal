@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { buildSample } from "./sample";
 import type {
   Account,
   DayKey,
@@ -77,14 +76,32 @@ const DEFAULT_PREFS: Prefs = {
 
 const EMPTY: Workspace = { accounts: [], trades: [], journal: {}, readingList: [], checklist: DEFAULT_CHECKLIST };
 
-/** A first visit opens on demo trades, which can be erased or replaced at any time. */
+/**
+ * The journal starts empty: no trades, no accounts, no journal entries.
+ * Earlier builds saved demo data under other names, so those keys are removed
+ * once here and never read again.
+ */
+const LEGACY = ["workspace", "sample", "personal", "active"];
+function purgeLegacy() {
+  for (const name of LEGACY) {
+    memory.delete(key(name));
+    try {
+      window.localStorage.removeItem(key(name));
+    } catch {
+      // Nothing stored, or storage is blocked.
+    }
+  }
+}
+
 function load(): State {
-  const saved = readJson<Workspace>("workspace");
+  const saved = readJson<Workspace>("journal");
   return {
     prefs: { ...DEFAULT_PREFS, ...readJson<Partial<Prefs>>("prefs") },
-    workspace: saved ?? { ...EMPTY, ...buildSample() },
+    workspace: saved ? { ...EMPTY, ...saved } : EMPTY,
   };
 }
+
+purgeLegacy();
 
 let state = load();
 const listeners = new Set<() => void>();
@@ -117,7 +134,7 @@ export const getState = () => state;
 /* ----------------------------------------------------------------- actions */
 
 function saveWorkspace(ws: Workspace) {
-  writeJson("workspace", ws);
+  writeJson("journal", ws);
   commit({ workspace: ws });
 }
 
@@ -133,9 +150,6 @@ export const actions = {
   },
   clearWorkspace() {
     saveWorkspace(EMPTY);
-  },
-  seedSample() {
-    saveWorkspace({ ...EMPTY, ...buildSample() });
   },
   saveAccount(account: Omit<Account, "id"> & { id?: string }): string {
     const id = account.id ?? makeId();
