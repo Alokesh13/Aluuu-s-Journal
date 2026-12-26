@@ -1,5 +1,6 @@
 import { Download, FileUp } from "lucide-react";
 import { useMemo, useState, type DragEvent } from "react";
+import { accountOption } from "../../lib/account";
 import { download, readTrades, TEMPLATE_CSV } from "../../lib/csv";
 import { count } from "../../lib/format";
 import { actions, workspaceOf, useStore } from "../../lib/store";
@@ -51,7 +52,7 @@ export function ImportForm({ onDone }: { onDone: () => void }) {
           <select {...p} className="field" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({a.currency})
+                {accountOption(a)}
               </option>
             ))}
           </select>

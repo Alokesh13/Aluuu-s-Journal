@@ -1,12 +1,24 @@
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useDialogs } from "../components/forms/dialogs";
 import { HeaderBar } from "../components/shell/HeaderBar";
-import { Button, ConfirmButton, Field, IconButton, Panel, Segmented } from "../components/ui";
+import {
+  Button,
+  ConfirmButton,
+  Field,
+  IconButton,
+  Panel,
+  PopoverPanel,
+  Segmented,
+  Tag,
+} from "../components/ui";
 import { cn } from "../utils/cn";
 import { count, money } from "../lib/format";
+import { fullTypeLabel, isActive, statusLabel, statusOf, statusTone } from "../lib/account";
 import { actions } from "../lib/store";
 import {
+  ACCOUNT_STATUSES,
+  ACCOUNT_STATUS_LABELS,
   BG_TONES,
   CARD_STYLES,
   DASH_SIZES,
@@ -30,18 +42,70 @@ function Row({ title, text, children }: { title: string; text: string; children:
   );
 }
 
+/** Active, passed, failed or switched off: changed in place from the list. */
+function StatusMenu({ account }: { account: Account }) {
+  const status = statusOf(account);
+  const [open, setOpen] = useState(false);
+  return (
+    <PopoverPanel
+      label={`Status of ${account.name}`}
+      className="w-60 p-1.5"
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <button
+          type="button"
+          aria-label={`Status of ${account.name}: ${statusLabel(account)}`}
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-line-strong px-2 text-[12px] font-medium text-fg-2 transition-colors hover:bg-raised hover:text-fg pointer-coarse:h-9"
+        >
+          {statusLabel(account)}
+          <ChevronDown size={12} aria-hidden className="text-fg-3" />
+        </button>
+      }
+    >
+      <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.06em] text-fg-3 uppercase">
+        Account status
+      </p>
+      {ACCOUNT_STATUSES.map((value) => (
+        <button
+          key={value}
+          type="button"
+          onClick={() => {
+            actions.setAccountStatus(account.id, value);
+            setOpen(false);
+          }}
+          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-raised"
+        >
+          <span>{ACCOUNT_STATUS_LABELS[value]}</span>
+          {status === value && <Check size={14} className="text-accent-text" aria-hidden />}
+        </button>
+      ))}
+      <p className="px-2.5 pt-1.5 pb-1 text-[12px] text-pretty text-fg-3">
+        Only an active account counts towards the dashboard by default. Nothing is deleted.
+      </p>
+    </PopoverPanel>
+  );
+}
+
 function AccountRow({ account }: { account: Account }) {
   const { balances, workspace } = useView();
   const { openAccount } = useDialogs();
   const [asking, setAsking] = useState(false);
   const n = workspace.trades.filter((t) => t.accountId === account.id).length;
+  const active = isActive(account);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{account.name}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <p className={cn("truncate font-medium", !active && "text-fg-2")}>{account.name}</p>
+          <Tag tone="quiet">{fullTypeLabel(account)}</Tag>
+          {!active && <Tag tone={statusTone(account)}>{statusLabel(account)}</Tag>}
+          <StatusMenu account={account} />
+        </div>
         <p className="num text-[13px] text-fg-2">
           Started with {money(account.startingBalance, account.currency, { decimals: 0 })}, {count(n, "trade")}
         </p>
+        {account.statusNote && !active && <p className="text-[12px] text-pretty text-fg-3">{account.statusNote}</p>}
       </div>
       {asking ? (
         <div className="flex gap-2">
@@ -214,12 +278,32 @@ export function SettingsPage() {
             </Button>
           }
         >
+          <p className="px-4 pt-3 pb-2.5 text-[13px] text-pretty text-fg-2">
+            Each account carries its own type, challenge phase and status. Marking one passed, failed or deactivated
+            keeps every trade, but leaves it out of the dashboard until you tick it in the account picker.
+          </p>
           {workspace.accounts.length ? (
-            <ul>
-              {workspace.accounts.map((a) => (
-                <AccountRow key={a.id} account={a} />
-              ))}
-            </ul>
+            <>
+              <ul>
+                {workspace.accounts.filter(isActive).map((a) => (
+                  <AccountRow key={a.id} account={a} />
+                ))}
+              </ul>
+              {workspace.accounts.some((a) => !isActive(a)) && (
+                <>
+                  <p className="border-t border-line px-4 pt-3 pb-0.5 text-[11px] font-semibold tracking-[0.06em] text-fg-3 uppercase">
+                    Passed, failed or deactivated
+                  </p>
+                  <ul>
+                    {workspace.accounts
+                      .filter((a) => !isActive(a))
+                      .map((a) => (
+                        <AccountRow key={a.id} account={a} />
+                      ))}
+                  </ul>
+                </>
+              )}
+            </>
           ) : (
             <p className="px-4 pb-4 text-fg-2">No accounts yet.</p>
           )}

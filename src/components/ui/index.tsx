@@ -559,6 +559,36 @@ export function GradeBadge({ letter, className }: { letter: Letter; className?: 
   );
 }
 
+const TAGS = {
+  neutral: "border-line-strong text-fg-2",
+  accent: "border-accent bg-accent-soft text-fg",
+  muted: "border-transparent bg-raised text-fg-3",
+  quiet: "border-line text-fg-3",
+};
+
+/** A small label: an account's type, its challenge phase, or how it ended. */
+export function Tag({
+  children,
+  tone = "neutral",
+  className,
+}: {
+  children: ReactNode;
+  tone?: keyof typeof TAGS;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 max-w-full shrink-0 items-center gap-1 truncate rounded-full border px-2 text-[11px] leading-none font-medium whitespace-nowrap",
+        TAGS[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 export const toneOf = (v: number) => (v > 0 ? "text-profit" : v < 0 ? "text-loss" : "text-fg-2");
 
 /** A breakeven result is neither, so it stays neutral. */
