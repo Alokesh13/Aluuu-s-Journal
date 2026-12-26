@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useDialogs } from "../components/forms/dialogs";
 import { HeaderBar } from "../components/shell/HeaderBar";
 import { Button, Link, Panel, SideLabel, toneOf } from "../components/ui";
+import { fullTypeLabel, isActive, statusLabel } from "../lib/account";
 import { netOf, riskOf } from "../lib/calc";
 import { fmtDayYear, fmtDuration, timeOf } from "../lib/dates";
 import { OUTCOME_LABEL } from "../lib/filters";
@@ -43,7 +44,12 @@ export function TradePage({ id }: { id: string }) {
       : null;
   const shots = trade.screenshots;
   const facts: [string, string][] = [
-    ["Account", `${account.name} (${account.currency})`],
+    [
+      "Account",
+      `${account.name} — ${fullTypeLabel(account)} (${account.currency})${
+        isActive(account) ? "" : `, ${statusLabel(account).toLowerCase()}`
+      }`,
+    ],
     ["Setup", trade.setup],
     ["Opened", when(trade.openedAt)],
     ["Closed", trade.closedAt ? when(trade.closedAt) : "Still open"],

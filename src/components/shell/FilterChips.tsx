@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { isActive } from "../../lib/account";
 import { chipsFor, CLEAR_FILTERS } from "../../lib/filters";
 import { count } from "../../lib/format";
 import type { Currency } from "../../lib/types";
@@ -12,7 +13,8 @@ function MixedNotice() {
   const { currencies, workspace, selected, setParams } = useView();
   const only = (c: Currency) =>
     setParams({ account: selected.filter((a) => a.currency === c).map((a) => a.id) });
-  const everything = selected.length === workspace.accounts.length;
+  const everyActive = workspace.accounts.filter(isActive);
+  const everything = selected.length === (everyActive.length || workspace.accounts.length);
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-fg-2">
       <span>

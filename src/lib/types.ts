@@ -57,6 +57,39 @@ export const FEELINGS = [
   "Tired",
 ];
 
+/** What kind of account this is. Older saves have no kind and read as "real". */
+export const ACCOUNT_KINDS = ["real", "prop", "demo", "other"] as const;
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+
+export const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
+  real: "Real",
+  prop: "Prop firm",
+  demo: "Demo",
+  other: "Other",
+};
+
+/** Where a prop challenge stands. "live" is the funded account a challenge pays out. */
+export const PROP_PHASES = ["phase1", "phase2", "live", "other"] as const;
+export type PropPhase = (typeof PROP_PHASES)[number];
+
+export const PROP_PHASE_LABELS: Record<PropPhase, string> = {
+  phase1: "Phase 1",
+  phase2: "Phase 2",
+  live: "Live / funded",
+  other: "Other phase",
+};
+
+/** "active" is the only status that keeps an account in the dashboard by default. */
+export const ACCOUNT_STATUSES = ["active", "passed", "failed", "deactivated"] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
+  active: "Active",
+  passed: "Passed",
+  failed: "Failed",
+  deactivated: "Deactivated",
+};
+
 export interface Account {
   id: string;
   name: string;
@@ -64,6 +97,20 @@ export interface Account {
   startingBalance: number;
   /** Share of the starting balance assumed at risk when a trade has no stop. */
   defaultRiskPct: number;
+  /** Personal live account, prop challenge, demo or something else. */
+  kind?: AccountKind;
+  /** The firm behind a prop account, e.g. FTMO, Topstep. */
+  firm?: string;
+  /** The stage of a prop challenge. Only kept while kind is "prop". */
+  phase?: PropPhase;
+  /** The trader's own name for the phase, used when phase is "other". */
+  phaseLabel?: string;
+  /** The trader's own name for the account kind, used when kind is "other". */
+  kindLabel?: string;
+  /** Active until it is passed, failed or switched off by hand. */
+  status?: AccountStatus;
+  /** A line the trader keeps with the account when it is closed out. */
+  statusNote?: string;
 }
 
 /**

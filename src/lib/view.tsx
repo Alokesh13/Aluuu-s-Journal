@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { useToday } from "../hooks";
+import { isActive } from "./account";
 import { accountBalances, closeTrades, type ClosedTrade } from "./calc";
 import { carry, matches, parseFilters, resolveRange, type Filters, type Range } from "./filters";
 import { makeFmt, type Fmt } from "./format";
@@ -64,7 +65,11 @@ export function ViewProvider({ children }: { children: ReactNode }) {
 
   const selected = useMemo(() => {
     const picked = accounts.filter((a) => filters.accounts.includes(a.id));
-    return picked.length ? picked : accounts;
+    if (picked.length) return picked;
+    // Passed, failed and deactivated accounts stay out of the totals until one
+    // is picked by hand; with nothing active left, the journal shows them all.
+    const live = accounts.filter(isActive);
+    return live.length ? live : accounts;
   }, [accounts, filters.accounts]);
   const accountTrades = useMemo(() => {
     if (selected.length === accounts.length) return closed;

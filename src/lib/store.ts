@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type {
   Account,
+  AccountStatus,
   DayKey,
   JournalEntry,
   Prefs,
@@ -8,6 +9,7 @@ import type {
   Trade,
   Workspace,
 } from "./types";
+import { normalizeAccount } from "./account";
 import { DEFAULT_CHECKLIST, DEFAULT_ZONE } from "./types";
 
 /* ----------------------------------------------------------------- storage */
@@ -151,14 +153,22 @@ export const actions = {
   clearWorkspace() {
     saveWorkspace(EMPTY);
   },
-  saveAccount(account: Omit<Account, "id"> & { id?: string }): string {
-    const id = account.id ?? makeId();
+  saveAccount(input: Omit<Account, "id"> & { id?: string }): string {
+    const id = input.id ?? makeId();
+    // Kind, phase and status are tidied here so every writer saves the same shape.
+    const account = normalizeAccount({ ...input, id });
     edit((ws) => ({
       accounts: ws.accounts.some((a) => a.id === id)
-        ? ws.accounts.map((a) => (a.id === id ? { ...account, id } : a))
-        : [...ws.accounts, { ...account, id }],
+        ? ws.accounts.map((a) => (a.id === id ? account : a))
+        : [...ws.accounts, account],
     }));
     return id;
+  },
+  /** Passing or failing a challenge closes the account without deleting its trades. */
+  setAccountStatus(id: string, status: AccountStatus) {
+    edit((ws) => ({
+      accounts: ws.accounts.map((a) => (a.id === id ? normalizeAccount({ ...a, status }) : a)),
+    }));
   },
   deleteAccount(id: string) {
     edit((ws) => ({

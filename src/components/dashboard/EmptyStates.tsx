@@ -51,7 +51,7 @@ export function FirstAccount() {
   return (
     <Empty
       title="Create your first account"
-      text="Balances and drawdown are measured from its starting balance. You can add more accounts later."
+      text="Name it, say whether it is a real account, a prop challenge or a demo, and enter the balance you started with. More accounts can follow."
     >
       {workspace.trades.length ? (
         <AccountForm onDone={() => {}} />

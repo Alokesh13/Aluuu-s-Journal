@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { accountOption, isFinished, statusLabel } from "../../lib/account";
 import { netOf } from "../../lib/calc";
 import { zonedTime } from "../../lib/dates";
 import { money, plainNumber, price, rMultiple } from "../../lib/format";
@@ -555,7 +556,15 @@ function TradeEditor({
         <div className="grid min-w-0 content-start gap-3">
           <Section title="Trade">
             <div className="grid gap-3 @min-[30rem]/trade:grid-cols-2 @min-[48rem]/trade:grid-cols-3">
-              <Field label="Account" error={show("account")}>
+              <Field
+                label="Account"
+                error={show("account")}
+                hint={
+                  account && isFinished(account)
+                    ? `This account is marked ${statusLabel(account).toLowerCase()}, so it stays out of the dashboard until you pick it.`
+                    : undefined
+                }
+              >
                 {(p) => (
                   <select
                     {...p}
@@ -565,7 +574,7 @@ function TradeEditor({
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} ({a.currency})
+                        {accountOption(a)}
                       </option>
                     ))}
                   </select>
