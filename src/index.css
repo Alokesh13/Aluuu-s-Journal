@@ -37,6 +37,23 @@
   --color-profit: var(--profit);
   --color-loss: var(--loss);
   --color-even: var(--even);
+
+  /* The marketing site keeps its own fixed palette, so it reads the same on
+     every screen no matter which theme the journal was left in. */
+  --color-lp-bg: #09090b;
+  --color-lp-surface: #101014;
+  --color-lp-card: #17171d;
+  --color-lp-line: #29252f;
+  --color-lp-line-2: #211e28;
+  --color-lp-fg: #f5f3f7;
+  --color-lp-fg-2: #a6a0ad;
+  --color-lp-fg-3: #8b8595;
+  --color-lp-purple: #9149c6;
+  --color-lp-purple-deep: #7435a6;
+  --color-lp-purple-light: #b98be0;
+  --color-lp-profit: #279764;
+  --color-lp-loss: #d34b53;
+  --color-lp-white: #ffffff;
 }
 
 /* Green and red are reserved for profit and loss. Everything else is neutral or accent. */
@@ -516,5 +533,184 @@
   }
   @page {
     margin: 12mm;
+  }
+}
+
+/* ---------------------------------------------------------------- landing */
+
+/*
+  The marketing page owns its palette and motion. Everything is scoped under
+  .lp so none of it can leak into the journal itself.
+*/
+
+.lp {
+  --accent: #9149c6;
+  --accent-soft: oklch(0.7 0.165 300 / 0.3);
+  --accent-text: #c39ae6;
+  --fg: #f5f3f7;
+  --fg-2: #a6a0ad;
+  --fg-3: #8b8595;
+  --line: #29252f;
+  color-scheme: dark;
+  position: relative;
+  isolation: isolate;
+  background: #09090b;
+  color: #f5f3f7;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lp ::selection {
+  background: rgb(145 73 198 / 0.35);
+  color: #fff;
+}
+
+/* The faint blueprint grid behind the hero. */
+.lp-grid {
+  background-image:
+    linear-gradient(to right, rgb(245 243 247 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(245 243 247 / 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(72% 62% at 50% 0%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(72% 62% at 50% 0%, #000 0%, transparent 78%);
+}
+
+.lp-hairline {
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgb(41 37 47 / 0) 8%,
+    rgb(41 37 47 / 1) 30%,
+    rgb(145 73 198 / 0.45) 50%,
+    rgb(41 37 47 / 1) 70%,
+    rgb(41 37 47 / 0) 92%,
+    transparent
+  );
+}
+
+.lp-glow {
+  background: radial-gradient(58% 52% at 50% 28%, rgb(145 73 198 / 0.32), transparent 70%);
+  filter: blur(28px);
+}
+
+.lp-glow-soft {
+  background: radial-gradient(50% 50% at 50% 50%, rgb(116 53 166 / 0.22), transparent 72%);
+  filter: blur(40px);
+}
+
+/* Cards lift a hair on hover, never bounce. */
+.lp-card {
+  border: 1px solid #29252f;
+  border-radius: 14px;
+  background: #17171d;
+  transition:
+    border-color 240ms var(--ease-out-soft),
+    background-color 240ms var(--ease-out-soft),
+    transform 240ms var(--ease-out-soft);
+}
+.lp-card-hover:hover {
+  border-color: rgb(145 73 198 / 0.42);
+  background: #1a1a21;
+  transform: translateY(-2px);
+}
+
+.lp-tabular,
+.lp [data-figure] {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* --- entrance motion */
+
+.lp-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition:
+    opacity 760ms var(--ease-out-soft),
+    transform 760ms var(--ease-out-soft);
+}
+.lp-reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lp-rise {
+  animation: lp-rise 1000ms var(--ease-out-soft) both;
+}
+.lp-rise-1 {
+  animation-delay: 90ms;
+}
+.lp-rise-2 {
+  animation-delay: 180ms;
+}
+.lp-rise-3 {
+  animation-delay: 270ms;
+}
+
+@keyframes lp-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+.lp-float {
+  animation: lp-float 13s ease-in-out infinite;
+}
+
+@keyframes lp-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.lp-pulse {
+  animation: lp-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes lp-draw {
+  from {
+    stroke-dashoffset: 2000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.lp-draw {
+  stroke-dasharray: 2000;
+  animation: lp-draw 1700ms var(--ease-out-soft) 220ms both;
+}
+
+.lp-noscroll {
+  scrollbar-width: none;
+}
+.lp-noscroll::-webkit-scrollbar {
+  display: none;
+}
+
+.lp-section {
+  scroll-margin-top: 4.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-reveal {
+    opacity: 1;
+    transform: none;
   }
 }

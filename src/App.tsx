@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { DialogProvider } from "./components/forms/dialogs";
+import { LandingPage } from "./landing/LandingPage";
 import { Sidebar, TabBar } from "./components/shell/Sidebar";
 import { navigate } from "./lib/router";
 import { useView, ViewProvider } from "./lib/view";
@@ -106,11 +107,18 @@ function Shell() {
   );
 }
 
+/** The marketing site is the front door; #/dashboard opens the journal itself. */
+function Root() {
+  const { path } = useView();
+  if (path === "/" || path === "/home") return <LandingPage />;
+  return <Shell />;
+}
+
 export default function App() {
   return (
     <ViewProvider>
       <DialogProvider>
-        <Shell />
+        <Root />
       </DialogProvider>
     </ViewProvider>
   );
