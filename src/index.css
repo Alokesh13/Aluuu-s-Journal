@@ -493,6 +493,8 @@
   ::after {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
+    /* without this, infinite animations restart every millisecond and strobe */
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
@@ -668,7 +670,12 @@
   }
 }
 .lp-float {
-  animation: lp-float 13s ease-in-out infinite;
+  will-change: transform;
+}
+@media (min-width: 1024px) {
+  .lp-float {
+    animation: lp-float 13s ease-in-out infinite;
+  }
 }
 
 @keyframes lp-pulse {

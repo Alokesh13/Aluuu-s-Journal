@@ -134,7 +134,7 @@ export function Nav() {
       <div
         id="lp-mobile-nav"
         hidden={!open}
-        className="border-t border-lp-line-2 bg-lp-bg/97 px-5 pb-5 backdrop-blur-xl lg:hidden"
+        className="border-t border-lp-line-2 bg-lp-bg px-5 pb-5 lg:hidden"
       >
         <nav className="grid py-2" aria-label="Sections">
           {LINKS.map((link) => (

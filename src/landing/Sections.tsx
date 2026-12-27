@@ -351,7 +351,7 @@ export function Showcase() {
 
         <div className="relative mt-8">
           <div aria-hidden className="lp-glow-soft pointer-events-none absolute -inset-x-10 -top-10 -bottom-10 -z-10" />
-          <div className="mx-auto max-w-[80rem] rounded-[18px] border border-lp-line bg-lp-card/55 p-1.5 shadow-[0_60px_160px_-70px_rgb(116_53_166/0.6)] backdrop-blur-sm sm:p-2">
+          <div className="mx-auto max-w-[80rem] rounded-[18px] border border-lp-line bg-lp-card/55 p-1.5 shadow-[0_60px_160px_-70px_rgb(116_53_166/0.6)] sm:p-2">
             <div
               key={tab}
               id="lp-tabpanel"
