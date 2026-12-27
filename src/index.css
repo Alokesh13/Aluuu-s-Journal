@@ -544,6 +544,8 @@
 */
 
 .lp {
+  /* decorative glows and mock frames sit on negative insets; clip instead of creating a side scrollbar */
+  overflow-x: clip;
   --accent: #9149c6;
   --accent-soft: oklch(0.7 0.165 300 / 0.3);
   --accent-text: #c39ae6;

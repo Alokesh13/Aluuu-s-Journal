@@ -417,7 +417,7 @@ export function CalendarPanel({ compact = false }: { compact?: boolean }) {
 function TradesTable({ rows = TRADES, dense = false }: { rows?: typeof TRADES; dense?: boolean }) {
   return (
     <div className="min-w-0 overflow-hidden">
-      <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_52px_64px] items-center gap-2 border-b border-lp-line-2 pb-1.5 text-[8.5px] font-semibold tracking-[0.08em] text-lp-fg-3 uppercase">
+      <div className="grid grid-cols-[minmax(0,1.35fr)_52px_64px] items-center gap-2 border-b border-lp-line-2 pb-1.5 @min-[24rem]/lpm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_52px_64px] text-[8.5px] font-semibold tracking-[0.08em] text-lp-fg-3 uppercase">
         <span>Instrument</span>
         <span className="hidden @min-[24rem]/lpm:block">Setup</span>
         <span className="text-right">R</span>
@@ -426,7 +426,7 @@ function TradesTable({ rows = TRADES, dense = false }: { rows?: typeof TRADES; d
       {rows.slice(0, dense ? 4 : 6).map((t) => (
         <div
           key={t.sym + t.setup}
-          className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_52px_64px] items-center gap-2 border-b border-lp-line-2 py-1.5 last:border-b-0"
+          className="grid grid-cols-[minmax(0,1.35fr)_52px_64px] items-center gap-2 border-b border-lp-line-2 py-1.5 @min-[24rem]/lpm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_52px_64px] last:border-b-0"
         >
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-lp-white/6 text-[8px] font-semibold text-lp-fg-2">
@@ -695,7 +695,7 @@ export function TradeLogPanel() {
           <Chip>Plan followed</Chip>
           <span className="ml-auto text-[9px] text-lp-fg-3">6 of 38</span>
         </div>
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_58px_64px] items-center gap-2 border-b border-lp-line-2 pb-1.5 text-[8.5px] font-semibold tracking-[0.08em] text-lp-fg-3 uppercase">
+        <div className="grid grid-cols-[minmax(0,1.2fr)_58px_64px] items-center gap-2 border-b border-lp-line-2 pb-1.5 @min-[22rem]/lpm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_58px_64px] text-[8.5px] font-semibold tracking-[0.08em] text-lp-fg-3 uppercase">
           <span>Instrument</span>
           <span className="hidden @min-[22rem]/lpm:block">Entry → Exit</span>
           <span className="text-right">R</span>
@@ -704,7 +704,7 @@ export function TradeLogPanel() {
         {TRADES.map((t) => (
           <div
             key={t.sym}
-            className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_58px_64px] items-center gap-2 border-b border-lp-line-2 py-1.5 last:border-b-0"
+            className="grid grid-cols-[minmax(0,1.2fr)_58px_64px] items-center gap-2 border-b border-lp-line-2 py-1.5 @min-[22rem]/lpm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_58px_64px] last:border-b-0"
           >
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-lp-white/6 text-[8px] font-semibold text-lp-fg-2">
@@ -992,6 +992,8 @@ export function WorkspaceMock({
 }) {
   return (
     <div
+      role="img"
+      aria-label={`Interface preview of ${PANEL_TITLES[panel].toLowerCase()} in Aluuu's Journal`}
       className={cn(
         "@container/lpm overflow-hidden rounded-[13px] border border-lp-line bg-lp-bg shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]",
         className,

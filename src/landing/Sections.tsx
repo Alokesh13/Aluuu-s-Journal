@@ -39,7 +39,9 @@ export function Capabilities() {
         {CAPABILITIES.map(({ icon: Icon, label }) => (
           <div key={label} className="flex min-w-0 items-center gap-2.5 max-sm:last:col-span-2">
             <Icon size={14} className="shrink-0 text-lp-purple-light" strokeWidth={1.8} aria-hidden />
-            <span className="truncate text-[11.5px] font-medium tracking-[0.02em] text-lp-fg-2">{label}</span>
+            <span className="text-[11.5px] leading-snug font-medium tracking-[0.02em] text-pretty text-lp-fg-2">
+              {label}
+            </span>
           </div>
         ))}
       </div>
@@ -123,14 +125,18 @@ export function Problem() {
 
 /* ------------------------------------------------------------------- features */
 
-function FeatureVisual({ children }: { children: ReactNode }) {
+function FeatureVisual({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div className="relative min-w-0">
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-6 -z-10 rounded-[28px] bg-[radial-gradient(50%_50%_at_50%_45%,#9149c629,transparent_72%)] blur-xl"
       />
-      <div className="overflow-hidden rounded-[16px] border border-lp-line bg-lp-surface p-2 shadow-[0_30px_80px_-46px_rgb(0_0_0/0.95),inset_0_1px_0_rgb(255_255_255/0.04)] sm:p-2.5">
+      <div
+        role="img"
+        aria-label={label}
+        className="overflow-hidden rounded-[16px] border border-lp-line bg-lp-bg p-2 shadow-[0_30px_80px_-46px_rgb(0_0_0/0.95),inset_0_1px_0_rgb(255_255_255/0.04)] sm:p-2.5"
+      >
         {children}
       </div>
     </div>
@@ -214,7 +220,7 @@ const FEATURES: {
 
 export function Features() {
   return (
-    <Section id="features" tone="surface" className="py-20 lg:py-28">
+    <Section id="features" tone="surface" className="overflow-hidden py-20 lg:py-28">
       <div className="mx-auto max-w-[84rem] px-5 lg:px-8">
         <SectionHead
           eyebrow="The platform"
@@ -246,7 +252,7 @@ export function Features() {
                   </ul>
                 </div>
                 <div className={cn("min-w-0", i % 2 === 1 && "lg:order-1")}>
-                  <FeatureVisual>{f.visual}</FeatureVisual>
+                  <FeatureVisual label={`Interface preview: ${f.title}`}>{f.visual}</FeatureVisual>
                 </div>
               </div>
             </Reveal>
@@ -271,8 +277,9 @@ const TABS: { id: WorkspacePanel; label: string }[] = [
 export function Showcase() {
   const [tab, setTab] = useState<WorkspacePanel>("dashboard");
 
-  const move = (dir: 1 | -1) => {
-    const i = TABS.findIndex((t) => t.id === tab);
+  const move = (dir: 1 | -1, from: string) => {
+    const current = TABS.findIndex((t) => t.id === from);
+    const i = current === -1 ? TABS.findIndex((t) => t.id === tab) : current;
     const next = TABS[(i + dir + TABS.length) % TABS.length];
     setTab(next.id);
     document.getElementById(`lp-tab-${next.id}`)?.focus();
@@ -280,10 +287,7 @@ export function Showcase() {
 
   return (
     <Section id="workspace" className="overflow-hidden py-20 lg:py-28">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-1/3 -z-10 h-[420px] bg-[radial-gradient(45%_50%_at_50%_50%,#7435a629,transparent_70%)] blur-2xl"
-      />
+      <div aria-hidden className="lp-glow-soft pointer-events-none absolute inset-x-0 top-1/3 -z-10 h-[420px]" />
       <div className="mx-auto max-w-[84rem] px-5 lg:px-8">
         <SectionHead
           eyebrow="One workspace"
@@ -297,13 +301,25 @@ export function Showcase() {
             aria-label="Workspace preview"
             className="lp-noscroll flex max-w-full gap-1 overflow-x-auto rounded-[11px] border border-lp-line bg-lp-surface/80 p-1"
             onKeyDown={(e) => {
+              const from = (e.target as HTMLElement).id.replace("lp-tab-", "");
               if (e.key === "ArrowRight") {
                 e.preventDefault();
-                move(1);
+                move(1, from);
               }
               if (e.key === "ArrowLeft") {
                 e.preventDefault();
-                move(-1);
+                move(-1, from);
+              }
+              if (e.key === "Home") {
+                e.preventDefault();
+                setTab(TABS[0].id);
+                document.getElementById(`lp-tab-${TABS[0].id}`)?.focus();
+              }
+              if (e.key === "End") {
+                e.preventDefault();
+                const last = TABS[TABS.length - 1].id;
+                setTab(last);
+                document.getElementById(`lp-tab-${last}`)?.focus();
               }
             }}
           >
