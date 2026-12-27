@@ -190,7 +190,7 @@ export function AccountForm({
               onChange={setPhase}
               options={PROP_PHASES.map((p) => ({
                 value: p,
-                label: p === "other" ? "Other" : PROP_PHASE_LABELS[p],
+                label: p === "live" ? "Live" : p === "other" ? "Other" : PROP_PHASE_LABELS[p],
               }))}
             />
           </Labeled>

@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { navigate } from "../lib/router";
 import { cn } from "../utils/cn";
 
@@ -11,7 +11,8 @@ export const openJournal = () => navigate("/dashboard");
 export function scrollToId(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
 }
 
 /* -------------------------------------------------------------------- motion */
@@ -59,15 +60,16 @@ export function Reveal({
 /* --------------------------------------------------------------------- brand */
 
 export function Logo({ className, size = 28 }: { className?: string; size?: number }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} className={className} aria-hidden>
       <defs>
-        <linearGradient id="lp-mark" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`lp-mark-${uid}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#a962da" />
           <stop offset="100%" stopColor="#7435a6" />
         </linearGradient>
       </defs>
-      <rect width="32" height="32" rx="8.5" fill="url(#lp-mark)" />
+      <rect width="32" height="32" rx="8.5" fill={`url(#lp-mark-${uid})`} />
       <path
         d="M8 22 L12.8 14.6 L16.8 18 L23.6 8.8"
         fill="none"
@@ -163,7 +165,8 @@ export function Section({
     <section
       id={id}
       className={cn(
-        "lp-section relative",
+        // the bar is fixed, so anchor jumps need clearance above the heading
+        "lp-section relative scroll-mt-20 sm:scroll-mt-24",
         tone === "surface" && "border-y border-lp-line-2 bg-lp-surface",
         className,
       )}
