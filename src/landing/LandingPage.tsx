@@ -23,8 +23,17 @@ export function LandingPage() {
 
   return (
     <div className="lp min-h-dvh bg-lp-bg">
+      {/* Keyboard users land on the bar first, so give them a way past it. A button, not an
+          anchor: the hash belongs to the router and "#main" would read as a page. */}
+      <button
+        type="button"
+        onClick={() => document.getElementById("main")?.focus()}
+        className="fixed top-2 left-2 z-[60] -translate-y-16 rounded-lg bg-lp-purple px-3 py-2 text-[13px] font-medium text-lp-white transition-transform focus-visible:translate-y-0"
+      >
+        Skip to content
+      </button>
       <Nav />
-      <main>
+      <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
         <Capabilities />
         <Problem />
