@@ -165,8 +165,7 @@ export function Section({
     <section
       id={id}
       className={cn(
-        // the bar is fixed, so anchor jumps need clearance above the heading
-        "lp-section relative scroll-mt-20 sm:scroll-mt-24",
+        "lp-section relative",
         tone === "surface" && "border-y border-lp-line-2 bg-lp-surface",
         className,
       )}

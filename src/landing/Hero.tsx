@@ -65,7 +65,7 @@ export function Hero() {
           <div aria-hidden className="lp-glow-soft pointer-events-none absolute -inset-x-16 -top-20 -bottom-8 -z-10" />
           <div className="lp-rise lp-rise-2">
             <div className="lp-float">
-              <div className="rounded-[18px] border border-lp-line/80 bg-lp-card/55 p-1.5 shadow-[0_60px_150px_-50px_rgb(116_53_166/0.65),0_0_0_1px_rgb(255_255_255/0.02)] backdrop-blur-sm sm:p-2">
+              <div className="rounded-[18px] border border-lp-line/80 bg-lp-card/55 p-1.5 shadow-[0_60px_150px_-50px_rgb(116_53_166/0.65),0_0_0_1px_rgb(255_255_255/0.02)] sm:p-2">
                 <WorkspaceMock panel="dashboard" />
               </div>
             </div>
