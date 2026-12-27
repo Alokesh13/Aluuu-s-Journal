@@ -426,7 +426,6 @@ export function HowItWorks() {
                     <span className="grid size-8 place-items-center rounded-full border border-lp-purple/40 bg-lp-surface text-[10.5px] font-semibold text-lp-purple-light">
                       {s.n}
                     </span>
-                    <span className="hidden h-px flex-1 bg-lp-line-2 lg:block" aria-hidden />
                   </div>
                   <h3 className="text-[16px] font-semibold text-lp-fg">{s.title}</h3>
                   <p className="mt-2 text-[13.5px] leading-relaxed text-pretty text-lp-fg-2">{s.text}</p>

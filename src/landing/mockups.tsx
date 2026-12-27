@@ -703,7 +703,7 @@ export function TradeLogPanel() {
         </div>
         {TRADES.map((t) => (
           <div
-            key={t.sym}
+            key={t.sym + t.setup}
             className="grid grid-cols-[minmax(0,1.2fr)_58px_64px] items-center gap-2 border-b border-lp-line-2 py-1.5 @min-[22rem]/lpm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_58px_64px] last:border-b-0"
           >
             <div className="flex min-w-0 items-center gap-1.5">
