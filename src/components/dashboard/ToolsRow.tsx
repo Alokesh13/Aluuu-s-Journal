@@ -1,6 +1,6 @@
 import { ChevronDown, Check, ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { baseNameFor, instrumentFor, INSTRUMENTS, pipValue } from "../../lib/instruments";
+import { allInstruments, baseNameFor, instrumentFor, INSTRUMENTS, pipValue } from "../../lib/instruments";
 import { money, plainNumber } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { DEFAULT_CHECKLIST, type ChecklistItem } from "../../lib/types";
@@ -129,9 +129,9 @@ export function LotSizeTool() {
         <Field label="Instrument">
           {(p) => (
             <select {...p} className="field" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              {INSTRUMENTS.map((i) => (
+              {allInstruments().map((i) => (
                 <option key={i.symbol} value={i.symbol}>
-                  {i.symbol} — {i.name}
+                  {i.symbol} — {i.name === "Custom" ? "your instrument" : i.name}
                 </option>
               ))}
             </select>

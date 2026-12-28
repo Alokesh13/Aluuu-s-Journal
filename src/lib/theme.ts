@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { setCustomInstruments } from "./instruments";
 import { useStore } from "./store";
 
 /**
@@ -14,6 +15,12 @@ export function useAppTheme() {
   const bgTone = useStore((s) => s.prefs.bgTone);
   const cardStyle = useStore((s) => s.prefs.cardStyle);
   const radius = useStore((s) => s.prefs.radius);
+  const instruments = useStore((s) => s.prefs.instruments);
+
+  // Keep lookups (P&L maths, the pip badge, imports) aware of custom instruments.
+  useLayoutEffect(() => {
+    setCustomInstruments(instruments);
+  }, [instruments]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;

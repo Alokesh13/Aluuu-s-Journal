@@ -159,8 +159,22 @@ export interface JournalEntry {
   lessons: string;
 }
 
+/**
+ * An instrument the trader defined themselves, for anything the built-in list
+ * does not carry: a broker's exotic pair, a CFD, a small-cap, a spread bet.
+ * `pointValue` is the money made or lost on a 1.00 move of one unit, which is
+ * the only number the P&L maths actually needs.
+ */
+export interface CustomInstrument {
+  symbol: string;
+  pointValue: number;
+  unit: "lots" | "contracts" | "shares" | "units";
+}
+
 export interface Prefs {
   theme: Theme;
+  /** Instruments beyond the built-in list, saved for the next trade. */
+  instruments: CustomInstrument[];
   weekStart: WeekStart;
   /** Results within this many R of zero count as breakeven. */
   breakevenBand: number;

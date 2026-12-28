@@ -149,7 +149,10 @@ export function SettingsPage() {
         <AccountPanel />
 
         <Panel title="Display">
-          <Row title="Theme" text="Saved for you on this device.">
+          <Row
+            title="Theme"
+            text={authMode === "cloud" ? "Saved with your journal, so every device you sign in on matches." : "Saved for you on this device."}
+          >
             <Segmented
               label="Theme"
               value={prefs.theme}
@@ -310,6 +313,40 @@ export function SettingsPage() {
           ) : (
             <p className="px-4 pb-4 text-fg-2">No accounts yet.</p>
           )}
+        </Panel>
+
+        <Panel title="Instruments">
+          <Row
+            title="Your own instruments"
+            text={
+              prefs.instruments.length
+                ? "Any symbol this journal does not carry. Add or edit them from Other, beside the instrument in Add trade."
+                : "Nothing added yet. In Add trade, tap Other beside the instrument to define a symbol this journal does not carry."
+            }
+          >
+            <span className="text-[12.5px] text-fg-3">
+              {count(prefs.instruments.length, "instrument")}
+            </span>
+          </Row>
+          {prefs.instruments.map((i) => (
+            <Row
+              key={i.symbol}
+              title={i.symbol}
+              text={`${i.pointValue} per 1.00 move · counted in ${i.unit}`}
+            >
+              <Button
+                variant="ghost"
+                className="gap-1.5"
+                aria-label={`Remove ${i.symbol}`}
+                onClick={() =>
+                  actions.setPrefs({ instruments: prefs.instruments.filter((c) => c.symbol !== i.symbol) })
+                }
+              >
+                <Trash2 size={13} aria-hidden />
+                Remove
+              </Button>
+            </Row>
+          ))}
         </Panel>
 
         <Panel title="Journal">
