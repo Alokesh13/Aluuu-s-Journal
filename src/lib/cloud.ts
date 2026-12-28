@@ -109,10 +109,11 @@ export async function cloudSignIn(email: string, password: string): Promise<Clou
   return user;
 }
 
-export async function cloudSignOut(): Promise<void> {
+/** `local` by default: signing out on the phone must not sign out the laptop. */
+export async function cloudSignOut(scope: "local" | "global" = "local"): Promise<void> {
   if (!client) return;
   try {
-    await client.auth.signOut();
+    await client.auth.signOut({ scope });
   } catch {
     // A failed sign-out must still clear the local view; the caller does that.
   }
@@ -125,6 +126,68 @@ export function onCloudAuthChange(handler: (user: CloudUser | null) => void) {
     handler(toCloudUser(session));
   });
   return () => data.subscription.unsubscribe();
+}
+
+/** Where Supabase should send someone who clicks a link in a reset email.
+ *  No hash: the app routes on the hash, and Supabase appends its tokens there. */
+export function resetRedirectUrl(): string {
+  const { origin, pathname } = window.location;
+  return `${origin}${pathname}`;
+}
+
+/** Asks Supabase to email a one-use link. Unknown addresses look the same from
+ *  here on purpose — otherwise the form would double as an account finder. */
+export async function cloudRequestReset(email: string): Promise<void> {
+  if (!client) throw new Error("Password reset is not configured.");
+  const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: resetRedirectUrl() });
+  if (error) throw error;
+}
+
+/** Replaces the password of whoever the current session belongs to. */
+export async function cloudUpdatePassword(password: string): Promise<void> {
+  if (!client) throw new Error("Password changes are not configured.");
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw error;
+}
+
+/**
+ * Proves the trader knows the current password before a new one is accepted.
+ * Signing in again also refreshes the token, so the change happens in a live
+ * session rather than a stale one.
+ */
+export async function cloudReauthenticate(email: string, password: string): Promise<void> {
+  if (!client) throw new Error("Password changes are not configured.");
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+
+/** The pieces a reset link carries, lifted out of the address bar by lib/recovery. */
+export interface RecoveryTicket {
+  accessToken?: string;
+  refreshToken?: string;
+  code?: string;
+  error?: string;
+}
+
+/** Turns a reset link into a session, so the trader can pick a new password. */
+export async function cloudAdoptRecovery(ticket: RecoveryTicket): Promise<CloudUser | null> {
+  if (!client) return null;
+  try {
+    if (ticket.code) {
+      const { data, error } = await client.auth.exchangeCodeForSession(ticket.code);
+      if (error) return null;
+      return toCloudUser(data.session);
+    }
+    if (!ticket.accessToken || !ticket.refreshToken) return null;
+    const { data, error } = await client.auth.setSession({
+      access_token: ticket.accessToken,
+      refresh_token: ticket.refreshToken,
+    });
+    if (error) return null;
+    return toCloudUser(data.session);
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------- journal */
@@ -174,6 +237,16 @@ export function explainCloudError(error: unknown): string {
     return "That email address does not look right.";
   if (lower.includes("rate limit") || lower.includes("too many"))
     return "Too many attempts. Wait a minute and try again.";
+  if (lower.includes("sending recovery email") || lower.includes("error sending"))
+    return "The reset email could not be sent — this project's mail service is not configured, or it is rate limited. Try again later, or change the password from Settings on a device that is still signed in.";
+  if (lower.includes("same password") || lower.includes("different from the old"))
+    return "Choose a password you have not used here before.";
+  if (lower.includes("auth session missing") || lower.includes("session missing") || lower.includes("not authenticated"))
+    return "That link has expired. Request a new reset email and open it straight away.";
+  if (lower.includes("should be at least") || lower.includes("password should contain"))
+    return "Use at least 8 characters for the password.";
+  if (lower.includes("expired"))
+    return "That link has expired. Request a new reset email and open it straight away.";
   if (lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("load failed"))
     return "The server could not be reached. Check your connection and try again.";
   return message || "Something went wrong. Try again.";

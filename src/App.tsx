@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { DialogProvider } from "./components/forms/dialogs";
 import { LandingPage } from "./landing/LandingPage";
 import { AuthPage } from "./pages/AuthPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordPages";
 import { useAuthState } from "./lib/auth";
 import { useAppTheme } from "./lib/theme";
 import { Sidebar, TabBar } from "./components/shell/Sidebar";
@@ -93,7 +94,10 @@ function Shell() {
       <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] @min-[44rem]/app:grid-cols-[3.75rem_minmax(0,1fr)] @min-[66rem]/app:grid-cols-[14rem_minmax(0,1fr)] print:block">
         <Sidebar />
         <main id="main" tabIndex={-1} className="@container/main min-w-0 outline-none">
-          {tradeId ? <TradePage key={tradeId} id={tradeId} /> : entry?.render()}
+          {/* Keyed so each screen fades in on arrival instead of swapping abruptly. */}
+          <div key={path} className="page-in">
+            {tradeId ? <TradePage key={tradeId} id={tradeId} /> : entry?.render()}
+          </div>
         </main>
       </div>
       <TabBar />
@@ -103,7 +107,9 @@ function Shell() {
 
 /** The marketing site is public. Everything else needs an account. */
 const PUBLIC_PATHS = new Set(["/", "/home"]);
-const AUTH_PATHS = new Set(["/login", "/signup"]);
+const AUTH_PATHS = new Set(["/login", "/signup", "/forgot"]);
+/** Reachable signed out, and it decides for itself whether a link has arrived. */
+const RESET_PATH = "/reset-password";
 
 /** Shown for the moment it takes to check a stored cloud session. */
 function Booting() {
@@ -129,12 +135,14 @@ function Root() {
       return;
     }
     // Signed out? Remember where they wanted to go, then ask them to sign in.
-    if (!user && !PUBLIC_PATHS.has(path) && !AUTH_PATHS.has(path)) {
+    if (!user && !PUBLIC_PATHS.has(path) && !AUTH_PATHS.has(path) && path !== RESET_PATH) {
       navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true });
     }
   }, [path, user, ready]);
 
+  if (path === RESET_PATH) return <ResetPasswordPage />;
   if (AUTH_PATHS.has(path)) {
+    if (path === "/forgot") return <ForgotPasswordPage />;
     if (user) return null;
     return <AuthPage mode={path === "/signup" ? "signup" : "login"} />;
   }

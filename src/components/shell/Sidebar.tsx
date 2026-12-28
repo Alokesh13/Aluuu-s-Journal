@@ -106,7 +106,7 @@ function NavLink({ item }: { item: Item }) {
       title={item.label}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-fg-2 transition-colors hover:bg-raised hover:text-fg",
+        "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-fg-2 transition-[color,background-color,scale] duration-150 hover:bg-raised hover:text-fg active:scale-[0.98]",
         active && "bg-raised font-medium text-fg",
       )}
     >
@@ -134,7 +134,7 @@ export function Sidebar() {
   const { workspace } = useView();
   const hasAccount = workspace.accounts.length > 0;
   return (
-    <aside className="no-print sticky top-0 hidden h-dvh flex-col gap-3 overflow-y-auto border-r border-line px-2.5 pt-3.5 pb-3 @min-[44rem]/app:flex @min-[66rem]/app:px-3">
+    <aside className="no-print sticky top-0 hidden h-dvh flex-col gap-3 overflow-y-auto overscroll-contain border-r border-line px-2.5 pt-3.5 pb-3 @min-[44rem]/app:flex @min-[66rem]/app:px-3">
       <Link
         to="/dashboard"
         aria-label="Aluuu's Journal dashboard"
@@ -192,7 +192,7 @@ export function TabBar() {
   const more = ALL_ITEMS.filter((i) => !items.some((m) => m.path === i.path));
   const tab = (active: boolean) =>
     cn(
-      "flex h-14 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-fg-3",
+      "flex h-14 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-fg-3 transition-[scale,color] duration-150 active:scale-95",
       active && "text-fg",
     );
   const link = (item: Item) => {

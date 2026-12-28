@@ -1,4 +1,4 @@
-import { Check, ChevronDown, LogOut, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, KeyRound, LogOut, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useDialogs } from "../components/forms/dialogs";
 import { HeaderBar } from "../components/shell/HeaderBar";
@@ -15,7 +15,7 @@ import {
 import { cn } from "../utils/cn";
 import { count, money } from "../lib/format";
 import { fullTypeLabel, isActive, statusLabel, statusOf, statusTone } from "../lib/account";
-import { authMode, signOut, useAuth } from "../lib/auth";
+import { AuthError, MIN_PASSWORD, authMode, changePassword, signOut, useAuth } from "../lib/auth";
 import { actions, useSyncState } from "../lib/store";
 import {
   ACCOUNT_STATUSES,
@@ -361,6 +361,7 @@ function AccountPanel() {
           Sign out
         </Button>
       </Row>
+      <ChangePasswordRow />
       <div className="border-t border-line px-4 py-3">
         <p
           role="status"
@@ -391,5 +392,160 @@ function AccountPanel() {
         </p>
       </div>
     </Panel>
+  );
+}
+
+/**
+ * Changing the password from inside the journal. The current password is always
+ * checked first — on the server in cloud mode, against the stored hash locally —
+ * so a walk-past on an unlocked machine cannot lock the owner out.
+ */
+function ChangePasswordRow() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  function reset() {
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    setError(null);
+    setBusy(false);
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setDone(null);
+    if (!current) {
+      setError("Enter your current password.");
+      return;
+    }
+    if (next && next.length < MIN_PASSWORD) {
+      setError(`Use at least ${MIN_PASSWORD} characters for the new password.`);
+      return;
+    }
+    if (next !== confirm) {
+      setError("The two new passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const message = await changePassword({ current, next, confirm });
+      setDone(message);
+      reset();
+      setOpen(false);
+    } catch (caught) {
+      setError(caught instanceof AuthError ? caught.message : "Something went wrong. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-line px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
+        <div className="min-w-52 flex-1">
+          <p className="font-medium">Password</p>
+          <p className="text-[13px] text-pretty text-fg-2">
+            {authMode === "cloud"
+              ? "Change the password you sign in with on every device. Your current one is checked first."
+              : "Change the password for this device's account. Your current one is checked first."}
+          </p>
+        </div>
+        <Button
+          onClick={() => {
+            setOpen((o) => !o);
+            reset();
+            setDone(null);
+          }}
+          aria-expanded={open}
+          className="gap-1.5"
+        >
+          <KeyRound size={14} aria-hidden />
+          {open ? "Cancel" : "Change password"}
+        </Button>
+      </div>
+
+      {done && (
+        <p
+          role="status"
+          className="mt-3 rounded-lg border border-line-strong bg-raised px-3 py-2 text-[12.5px] text-pretty text-fg"
+        >
+          {done}
+        </p>
+      )}
+
+      {open && (
+        <form noValidate onSubmit={onSubmit} className="mt-3.5 grid max-w-md gap-3">
+          <Field label="Current password">
+            {(p) => (
+              <input
+                {...p}
+                className="field"
+                type="password"
+                value={current}
+                autoComplete="current-password"
+                autoFocus
+                onChange={(e) => setCurrent(e.target.value)}
+                placeholder="••••••••"
+              />
+            )}
+          </Field>
+          <Field label="New password" hint={`At least ${MIN_PASSWORD} characters.`}>
+            {(p) => (
+              <input
+                {...p}
+                className="field"
+                type="password"
+                value={next}
+                autoComplete="new-password"
+                onChange={(e) => setNext(e.target.value)}
+                placeholder="••••••••"
+              />
+            )}
+          </Field>
+          <Field label="Repeat new password">
+            {(p) => (
+              <input
+                {...p}
+                className="field"
+                type="password"
+                value={confirm}
+                autoComplete="new-password"
+                onChange={(e) => setConfirm(e.target.value)}
+                placeholder="••••••••"
+              />
+            )}
+          </Field>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-line-strong bg-raised px-3 py-2 text-[12.5px] text-pretty text-fg"
+            >
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center gap-2">
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? "Saving…" : "Save new password"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => { setOpen(false); reset(); }}>
+              Cancel
+            </Button>
+          </div>
+          <p className="text-[11.5px] leading-relaxed text-pretty text-fg-3">
+            {authMode === "cloud"
+              ? "Forgotten the current one? Sign out and use “Forgot password?” on the sign-in screen."
+              : "This journal has no email service, so a forgotten password cannot be recovered here."}
+          </p>
+        </form>
+      )}
+    </div>
   );
 }
