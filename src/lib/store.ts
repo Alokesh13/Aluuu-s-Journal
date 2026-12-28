@@ -72,6 +72,7 @@ export interface State {
 
 const DEFAULT_PREFS: Prefs = {
   theme: "light",
+  instruments: [],
   weekStart: 1,
   breakevenBand: 0.1,
   timeZone: DEFAULT_ZONE,

@@ -46,8 +46,65 @@ export const INSTRUMENTS: Instrument[] = [
   { symbol: "GOOGL", pointValue: 1, name: "Alphabet", ...SHARE },
 ];
 
-export const instrumentFor = (symbol: string): Instrument | undefined =>
-  INSTRUMENTS.find((i) => i.symbol === symbol.trim().toUpperCase());
+/* --------------------------------------------------------------- quick picks */
+
+/**
+ * The handful that sit above the field. Everything else — the other 20-odd
+ * built-ins and anything the trader defines — stays a keystroke away rather
+ * than filling the screen before a single trade exists.
+ */
+export const QUICK_SYMBOLS = ["XAUUSD", "EURUSD", "NQ", "ES", "BTCUSD"];
+
+/** Built-ins worth showing behind "more", in the order they are listed. */
+export const OTHER_SYMBOLS = INSTRUMENTS.map((i) => i.symbol).filter((s) => !QUICK_SYMBOLS.includes(s));
+
+/* ---------------------------------------------------------- custom instruments */
+
+const UNIT_DEFAULTS: Record<Instrument["unit"], { lotSize: number; pip: number }> = {
+  lots: { lotSize: 100_000, pip: 0.0001 },
+  contracts: { lotSize: 1, pip: 0.25 },
+  shares: { lotSize: 1, pip: 0.01 },
+  units: { lotSize: 1, pip: 0.01 },
+};
+
+/** A saved custom instrument, widened into the shape the rest of the app reads. */
+export function asInstrument(custom: { symbol: string; pointValue: number; unit: Instrument["unit"] }): Instrument {
+  const base = UNIT_DEFAULTS[custom.unit] ?? UNIT_DEFAULTS.units;
+  return {
+    symbol: custom.symbol.trim().toUpperCase(),
+    pointValue: custom.pointValue,
+    name: "Custom",
+    unit: custom.unit,
+    lotSize: base.lotSize,
+    pip: base.pip,
+  };
+}
+
+/**
+ * Custom instruments live in the trader's prefs, but lookups happen all over the
+ * app (P&L maths, the pip badge, imports) without a store handy. So the store
+ * keeps this registry in step and every lookup sees the same list.
+ */
+let registry: Instrument[] = [];
+
+export function setCustomInstruments(list: { symbol: string; pointValue: number; unit: Instrument["unit"] }[]) {
+  registry = list
+    .filter((i) => i.symbol.trim() && Number.isFinite(i.pointValue) && i.pointValue > 0)
+    .map(asInstrument);
+}
+
+export const customInstruments = (): Instrument[] => registry;
+
+export const isCustom = (symbol: string): boolean =>
+  registry.some((i) => i.symbol === symbol.trim().toUpperCase());
+
+/** Everything pickable: built-ins first, then whatever the trader added. */
+export const allInstruments = (): Instrument[] => [...INSTRUMENTS, ...registry];
+
+export const instrumentFor = (symbol: string): Instrument | undefined => {
+  const key = symbol.trim().toUpperCase();
+  return INSTRUMENTS.find((i) => i.symbol === key) ?? registry.find((i) => i.symbol === key);
+};
 
 /** What a position size is counted in, for a symbol we do not know. */
 export const unitFor = (symbol: string): Instrument["unit"] =>

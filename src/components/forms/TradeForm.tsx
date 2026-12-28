@@ -13,11 +13,12 @@ import { zonedTime } from "../../lib/dates";
 import { money, plainNumber, price, rMultiple } from "../../lib/format";
 import { bytesOf, readImage, shotsRoom, useNotice, type Shots } from "../../lib/image";
 import { actions, workspaceOf, useStore } from "../../lib/store";
-import { INSTRUMENTS, instrumentFor, unitFor } from "../../lib/instruments";
+import { instrumentFor, unitFor } from "../../lib/instruments";
 import { FEELINGS, MISTAKES, type DayKey, type LocalTime, type Outcome, type Side, type Trade } from "../../lib/types";
 import { useView } from "../../lib/view";
 import { cn } from "../../utils/cn";
 import { Button, Field, Segmented, Switch, TogglePill } from "../ui";
+import { InstrumentPicker } from "./InstrumentPicker";
 import { readNumber } from "./AccountForm";
 
 // Hours in the trader's own zone. Asian runs past midnight, so it wraps.
@@ -289,6 +290,7 @@ function TradeEditor({
     trade?.result === "even" ? (trade.net === 0 ? "0" : (trade.net ?? 0) < 0 ? "-" : "+") : "+",
   );
   const [tried, setTried] = useState(false);
+  const customInstruments = useStore((s) => s.prefs.instruments);
   const keepOpen = useRef(false);
 
   const n = {
@@ -580,24 +582,15 @@ function TradeEditor({
                   </select>
                 )}
               </Field>
-              <div>
-                <TextField
-                  label="Instrument"
-                  placeholder="XAUUSD"
-                  inputMode="text"
-                  list="instruments"
-                  value={symbol}
-                  onChange={applySymbol}
-                  error={show("symbol")}
-                />
-                <datalist id="instruments">
-                  {INSTRUMENTS.map((i) => (
-                    <option key={i.symbol} value={i.symbol}>
-                      {i.name}
-                    </option>
-                  ))}
-                </datalist>
-              </div>
+              <InstrumentPicker
+                symbol={symbol}
+                onSymbol={applySymbol}
+                pointValueText={pointValue}
+                onPointValue={setPointValue}
+                custom={customInstruments}
+                onCustom={(instruments) => actions.setPrefs({ instruments })}
+                error={show("symbol")}
+              />
               <div className="@min-[30rem]/trade:col-span-2 @min-[48rem]/trade:col-span-1">
                 <p className="mb-1 text-[13px] font-medium text-fg-2">Side</p>
                 <Segmented
