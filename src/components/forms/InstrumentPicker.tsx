@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Plus, Search, Trash2 } from "lucide-react";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Segmented } from "../ui";
 import {
   INSTRUMENTS,
@@ -55,6 +55,45 @@ export function InstrumentPicker({
   const [active, setActive] = useState(-1);
   const [draft, setDraft] = useState<CustomInstrument>({ symbol: "", pointValue: 1, unit: "units" });
   const [problem, setProblem] = useState<string | null>(null);
+  const [side, setSide] = useState<"bottom" | "top">("bottom");
+  const wrap = useRef<HTMLDivElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+
+  /**
+   * The list floats over the form instead of pushing it: opening it must not
+   * move the page by a single pixel. If there is not enough room underneath,
+   * it opens upwards rather than being cut off by the dialog's scroll area.
+   */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const box = wrap.current?.getBoundingClientRect();
+    if (!box) return;
+    const below = window.innerHeight - box.bottom;
+    setSide(below < 320 && box.top > below ? "top" : "bottom");
+  }, [open]);
+
+  // Focus the search without the browser scrolling anything to reach it.
+  useEffect(() => {
+    if (!open || adding) return;
+    searchField.current?.focus({ preventScroll: true });
+  }, [open, adding]);
+
+  // Clicking anywhere else, or pressing Escape, closes the list.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   const key = symbol.trim().toUpperCase();
   const searching = query.trim().length > 0;
@@ -174,6 +213,7 @@ export function InstrumentPicker({
         Instrument
       </span>
 
+      <div ref={wrap} className="relative">
       <button
         type="button"
         aria-labelledby={labelId}
@@ -202,7 +242,12 @@ export function InstrumentPicker({
       {open && (
         <div
           id={`${labelId}-list`}
-          className="pop mt-1.5 w-full p-1.5"
+          className={cn(
+            // Wider than a narrow column, never wider than the screen, and never
+            // a horizontal scrollbar in the dialog behind it.
+            "pop absolute z-30 max-h-[min(26rem,calc(100dvh-7rem))] w-[max(100%,17rem)] max-w-[min(22rem,calc(100vw-2.5rem))] overflow-y-auto overscroll-contain p-1.5",
+            side === "bottom" ? "top-[calc(100%+6px)]" : "bottom-[calc(100%+6px)]",
+          )}
           style={{ animation: "pop-in 140ms var(--ease-out-soft)" }}
         >
         {adding ? (
@@ -275,11 +320,11 @@ export function InstrumentPicker({
                 aria-hidden
               />
               <input
+                ref={searchField}
                 className="field h-9 pr-2 pl-8 text-[13.5px]"
                 aria-label="Search instruments"
                 placeholder="Search, or type a new symbol"
                 autoComplete="off"
-                autoFocus
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -370,6 +415,7 @@ export function InstrumentPicker({
         )}
         </div>
       )}
+      </div>
 
       {error && <p className="mt-1 text-[12px] text-fg">{error}</p>}
 
