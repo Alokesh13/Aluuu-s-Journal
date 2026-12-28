@@ -46,17 +46,17 @@ export const INSTRUMENTS: Instrument[] = [
   { symbol: "GOOGL", pointValue: 1, name: "Alphabet", ...SHARE },
 ];
 
-/* --------------------------------------------------------------- quick picks */
+/* ------------------------------------------------------------- the short list */
 
 /**
- * The handful that sit above the field. Everything else — the other 20-odd
- * built-ins and anything the trader defines — stays a keystroke away rather
- * than filling the screen before a single trade exists.
+ * The majors: the instruments most traders reach for, listed first when the
+ * field is opened. Everything else is one "Others" click — or one search
+ * keystroke — away, rather than filling the screen before a trade exists.
  */
-export const QUICK_SYMBOLS = ["XAUUSD", "EURUSD", "NQ", "ES", "BTCUSD"];
+export const MAJOR_SYMBOLS = ["XAUUSD", "EURUSD", "NQ", "ES", "BTCUSD"];
 
-/** Built-ins worth showing behind "more", in the order they are listed. */
-export const OTHER_SYMBOLS = INSTRUMENTS.map((i) => i.symbol).filter((s) => !QUICK_SYMBOLS.includes(s));
+/** Everything else that ships with the journal, in the order it is listed. */
+export const OTHER_SYMBOLS = INSTRUMENTS.map((i) => i.symbol).filter((s) => !MAJOR_SYMBOLS.includes(s));
 
 /* ---------------------------------------------------------- custom instruments */
 

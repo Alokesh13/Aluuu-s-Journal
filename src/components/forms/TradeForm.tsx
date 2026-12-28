@@ -587,6 +587,7 @@ function TradeEditor({
                 onSymbol={applySymbol}
                 pointValueText={pointValue}
                 onPointValue={setPointValue}
+                onLotSize={setLotSize}
                 custom={customInstruments}
                 onCustom={(instruments) => actions.setPrefs({ instruments })}
                 error={show("symbol")}

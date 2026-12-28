@@ -1,7 +1,14 @@
-import { Plus, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
-import { Button, Field, Segmented } from "../ui";
-import { QUICK_SYMBOLS, allInstruments, instrumentFor } from "../../lib/instruments";
+import { Check, ChevronDown, Plus, Search, Trash2 } from "lucide-react";
+import { useId, useState, type KeyboardEvent } from "react";
+import { Button, Segmented } from "../ui";
+import {
+  INSTRUMENTS,
+  MAJOR_SYMBOLS,
+  OTHER_SYMBOLS,
+  asInstrument,
+  instrumentFor,
+  type Instrument,
+} from "../../lib/instruments";
 import type { CustomInstrument } from "../../lib/types";
 import { cn } from "../../utils/cn";
 
@@ -13,19 +20,20 @@ const UNITS: { value: CustomInstrument["unit"]; label: string }[] = [
 ];
 
 /**
- * Five instruments one tap away, everything else a keystroke away, and a place
- * to define your own.
+ * Clicking the instrument field opens a list: the majors first, everything else
+ * behind "Others", a search box for finding any of them, and a way to add an
+ * instrument the journal has never heard of.
  *
- * The field stays a plain input on purpose — a broker's symbol list is longer
- * than any dropdown worth scrolling — and the chips are accelerators for it.
- * "Other" opens a small form for the instruments this journal has never heard
- * of, which is then remembered for every trade after it.
+ * The list is the only way in — the field is a button, not a text box — so every
+ * choice goes through the same place and a typo can never become a silent
+ * contract size.
  */
 export function InstrumentPicker({
   symbol,
   onSymbol,
   pointValueText,
   onPointValue,
+  onLotSize,
   custom,
   onCustom,
   error,
@@ -34,25 +42,83 @@ export function InstrumentPicker({
   onSymbol: (value: string) => void;
   pointValueText: string;
   onPointValue: (value: string) => void;
+  onLotSize?: (value: string) => void;
   custom: CustomInstrument[];
   onCustom: (list: CustomInstrument[]) => void;
   error?: string;
 }) {
-  const listId = useId();
+  const labelId = useId();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [active, setActive] = useState(-1);
   const [draft, setDraft] = useState<CustomInstrument>({ symbol: "", pointValue: 1, unit: "units" });
   const [problem, setProblem] = useState<string | null>(null);
 
   const key = symbol.trim().toUpperCase();
-  const saved = custom.find((c) => c.symbol === key);
-  const known = instrumentFor(key);
-  const customNames = custom.map((c) => c.symbol).filter((s) => !QUICK_SYMBOLS.includes(s));
-  const chips = [...QUICK_SYMBOLS, ...customNames];
+  const searching = query.trim().length > 0;
+  const q = query.trim().toLowerCase();
 
-  function openPanel() {
-    setDraft(saved ?? { symbol: key, pointValue: Number(pointValueText) > 0 ? Number(pointValueText) : 1, unit: "units" });
+  // The list is built from the props, not from a registry filled in elsewhere:
+  // the picker has to be correct the instant an instrument is saved.
+  const mine = custom.map(asInstrument);
+  const saved = new Set(mine.map((c) => c.symbol));
+  const everything = [...mine, ...INSTRUMENTS.filter((i) => !saved.has(i.symbol))];
+  const lookup = (symbol: string) =>
+    mine.find((i) => i.symbol === symbol) ?? INSTRUMENTS.find((i) => i.symbol === symbol);
+
+  const others = OTHER_SYMBOLS.filter((s) => !saved.has(s)).map((s) => instrumentFor(s)!);
+
+  const matches = searching
+    ? everything
+        .filter((i) => i.symbol.toLowerCase().includes(q) || i.name.toLowerCase().includes(q))
+        // What the trader added themselves answers first.
+        .sort((a, b) => Number(saved.has(b.symbol)) - Number(saved.has(a.symbol)))
+    : [];
+
+  const sections: { label: string; items: Instrument[] }[] = [];
+  if (searching) {
+    if (matches.length) sections.push({ label: "Matches", items: matches });
+  } else {
+    if (mine.length) sections.push({ label: "Your instruments", items: mine });
+    sections.push({ label: "Major", items: MAJOR_SYMBOLS.map((s) => lookup(s)!) });
+    if (showAll) sections.push({ label: "Others", items: others });
+  }
+  // Flat order for the keyboard, so the arrows agree with what is on screen.
+  const navItems = sections.flatMap((s) => s.items);
+  const indexOf = (item: Instrument) => navItems.findIndex((i) => i.symbol === item.symbol);
+
+  function resetPanel() {
+    setQuery("");
+    setShowAll(false);
+    setAdding(false);
+    setActive(-1);
     setProblem(null);
-    setOpen(true);
+  }
+
+  function choose(item: Instrument) {
+    onSymbol(item.symbol);
+    // A saved instrument's contract size is applied here too, so a fresh save
+    // does not depend on anything else having caught up yet.
+    if (saved.has(item.symbol)) {
+      onPointValue(String(item.pointValue));
+      onLotSize?.(String(item.lotSize));
+    }
+    setOpen(false);
+  }
+
+  function openForm(prefill: string) {
+    const existing = custom.find((c) => c.symbol === prefill.trim().toUpperCase());
+    setDraft(
+      existing ?? {
+        symbol: prefill.trim().toUpperCase(),
+        pointValue: Number(pointValueText) > 0 ? Number(pointValueText) : 1,
+        unit: "units",
+      },
+    );
+    setProblem(null);
+    setAdding(true);
   }
 
   function save() {
@@ -68,171 +134,261 @@ export function InstrumentPicker({
     const clean: CustomInstrument = { symbol: next, pointValue: draft.pointValue, unit: draft.unit };
     onCustom([...custom.filter((c) => c.symbol !== next), clean]);
     onSymbol(next);
-    // Set the contract value straight away rather than waiting for the registry
-    // to catch up with the saved list.
     onPointValue(String(clean.pointValue));
+    onLotSize?.(String(asInstrument(clean).lotSize));
     setOpen(false);
   }
 
   function remove(target: string) {
     onCustom(custom.filter((c) => c.symbol !== target));
-    setOpen(false);
+    setActive(-1);
+  }
+
+  function onSearchKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!navItems.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((i) => (i + step + navItems.length) % navItems.length);
+      return;
+    }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const pick = navItems[active] ?? matches[0];
+    // Nothing matches: offer to save what was typed as an instrument of its own.
+    if (!pick) {
+      if (query.trim()) openForm(query);
+      return;
+    }
+    choose(pick);
   }
 
   return (
     <div>
-      <Field label="Instrument" error={error}>
-        {(p) => (
-          <div className="relative">
-            <input
-              {...p}
-              className={cn("field uppercase placeholder:normal-case")}
-              inputMode="text"
-              value={symbol}
-              autoComplete="off"
-              list={listId}
-              placeholder="XAUUSD"
-              onChange={(e) => onSymbol(e.target.value.toUpperCase())}
-            />
-          </div>
+      <span id={labelId} className="mb-1 block text-[13px] font-medium text-fg-2">
+        Instrument
+      </span>
+
+      <button
+        type="button"
+        aria-labelledby={labelId}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${labelId}-list`}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          if (next) resetPanel();
+        }}
+        className={cn(
+          "field flex items-center justify-between gap-2 text-left transition-colors hover:border-accent active:scale-[0.995]",
+          open && "border-accent",
+          error && "border-fg-3",
         )}
-      </Field>
-      <datalist id={listId}>
-        {allInstruments().map((i) => (
-          <option key={i.symbol} value={i.symbol}>
-            {i.name}
-          </option>
-        ))}
-      </datalist>
-
-      <div role="group" aria-label="Common instruments" className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {chips.map((chip) => {
-          const active = chip === key;
-          const mine = custom.some((c) => c.symbol === chip);
-          return (
-            <button
-              key={chip}
-              type="button"
-              aria-pressed={active}
-              title={mine ? `${chip} — your own instrument` : instrumentFor(chip)?.name}
-              onClick={() => onSymbol(chip)}
-              className={cn(
-                "h-7 rounded-full border px-2.5 text-[12px] font-medium transition-[color,background-color,border-color,scale] duration-150 active:scale-95",
-                active
-                  ? "border-accent bg-accent-soft text-fg"
-                  : "border-line-strong bg-card text-fg-2 hover:text-fg",
-                mine && !active && "border-dashed",
-              )}
-            >
-              {chip}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={openPanel}
-          aria-expanded={open}
-          className={cn(
-            "inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[12px] font-medium transition-[color,border-color,scale] duration-150 active:scale-95",
-            open ? "border-accent text-fg" : "border-line-strong text-fg-2 hover:text-fg",
-          )}
-        >
-          <Plus size={12} aria-hidden />
-          Other
-        </button>
-      </div>
-
-      {!known && key.length > 0 && !open && (
-        <p className="mt-1.5 text-[11.5px] leading-relaxed text-pretty text-fg-3">
-          {key} is not one this journal knows.{" "}
-          <button
-            type="button"
-            onClick={openPanel}
-            className="font-medium text-accent-text underline-offset-2 hover:underline"
-          >
-            Save it as your own
-          </button>{" "}
-          so its contract size is filled in next time — or just type the value below.
-        </p>
-      )}
+      >
+        <span className={cn("truncate", !key && "text-fg-3")}>{key || "Choose an instrument"}</span>
+        <ChevronDown
+          size={15}
+          className={cn("shrink-0 text-fg-3 transition-transform duration-150", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
 
       {open && (
-        <div className="@container/inst mt-2 grid gap-2.5 rounded-lg border border-line-strong bg-sunken p-3">
-          <p className="text-[12.5px] font-medium">
-            {saved ? `Edit ${saved.symbol}` : "Your own instrument"}
-          </p>
-          <div className="grid gap-2.5 @min-[19rem]/inst:grid-cols-2">
-            <Field label="Symbol">
-              {(p) => (
-                <input
-                  {...p}
-                  className="field uppercase placeholder:normal-case"
-                  value={draft.symbol}
-                  autoComplete="off"
-                  autoFocus
-                  placeholder="NAS100"
-                  onChange={(e) => setDraft((d) => ({ ...d, symbol: e.target.value.toUpperCase() }))}
-                />
-              )}
-            </Field>
-            <Field
-              label="Money per 1.00 move"
-              hint="What one unit is worth for each 1.00 of price movement."
-            >
-              {(p) => (
-                <input
-                  {...p}
-                  className="field"
-                  inputMode="decimal"
-                  value={String(draft.pointValue)}
-                  autoComplete="off"
-                  onChange={(e) => {
-                    const value = Number(e.target.value);
-                    setDraft((d) => ({ ...d, pointValue: Number.isFinite(value) ? value : 0 }));
-                  }}
-                />
-              )}
-            </Field>
-          </div>
-          <div>
-            <p className="mb-1 text-[13px] font-medium text-fg-2">Counted in</p>
-            <Segmented
-              label="Counted in"
-              value={draft.unit}
-              onChange={(unit) => setDraft((d) => ({ ...d, unit }))}
-              options={UNITS}
-            />
-          </div>
-
-          {problem && (
-            <p role="alert" className="text-[12px] text-pretty text-fg">
-              {problem}
+        <div
+          id={`${labelId}-list`}
+          className="pop mt-1.5 w-full p-1.5"
+          style={{ animation: "pop-in 140ms var(--ease-out-soft)" }}
+        >
+        {adding ? (
+          <div className="grid gap-2.5 p-1.5">
+            <p className="text-[12.5px] font-medium">
+              {custom.some((c) => c.symbol === draft.symbol) ? `Edit ${draft.symbol}` : "Your own instrument"}
             </p>
-          )}
+            <label className="grid gap-1">
+              <span className="text-[12px] font-medium text-fg-2">Symbol</span>
+              <input
+                className="field uppercase placeholder:normal-case"
+                value={draft.symbol}
+                autoComplete="off"
+                autoFocus
+                placeholder="NAS100"
+                onChange={(e) => setDraft((d) => ({ ...d, symbol: e.target.value.toUpperCase() }))}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-[12px] font-medium text-fg-2">Money per 1.00 move</span>
+              <input
+                className="field"
+                inputMode="decimal"
+                value={String(draft.pointValue)}
+                autoComplete="off"
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  setDraft((d) => ({ ...d, pointValue: Number.isFinite(value) ? value : 0 }));
+                }}
+              />
+              <span className="text-[11.5px] leading-relaxed text-fg-3">
+                What one unit is worth for each 1.00 of price movement.
+              </span>
+            </label>
+            <div>
+              <p className="mb-1 text-[12px] font-medium text-fg-2">Counted in</p>
+              <Segmented
+                label="Counted in"
+                value={draft.unit}
+                onChange={(unit) => setDraft((d) => ({ ...d, unit }))}
+                options={UNITS}
+                stretch
+              />
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" onClick={save}>
-              {saved ? "Save changes" : "Save and use"}
-            </Button>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            {saved && (
-              <Button
-                variant="ghost"
-                onClick={() => remove(saved.symbol)}
-                className="ml-auto gap-1.5 text-fg-2"
-                aria-label={`Remove ${saved.symbol} from your instruments`}
-              >
-                <Trash2 size={13} aria-hidden />
-                Remove
-              </Button>
+            {problem && (
+              <p role="alert" className="text-[12px] text-pretty text-fg">
+                {problem}
+              </p>
             )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={save}>
+                {custom.some((c) => c.symbol === draft.symbol) ? "Save changes" : "Save and use"}
+              </Button>
+              <Button variant="ghost" onClick={() => setAdding(false)}>
+                Back
+              </Button>
+            </div>
+            <p className="text-[11.5px] leading-relaxed text-pretty text-fg-3">
+              Saved with your settings, so it is waiting on every device you sign in on.
+            </p>
           </div>
-          <p className="text-[11.5px] leading-relaxed text-pretty text-fg-3">
-            Saved with the rest of your settings, so it is waiting on every device you sign in on.
-          </p>
+        ) : (
+          <div className="grid gap-1">
+            <div className="relative">
+              <Search
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-3"
+                aria-hidden
+              />
+              <input
+                className="field h-9 pr-2 pl-8 text-[13.5px]"
+                aria-label="Search instruments"
+                placeholder="Search, or type a new symbol"
+                autoComplete="off"
+                autoFocus
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(-1);
+                }}
+                onKeyDown={onSearchKey}
+              />
+            </div>
+
+            <div role="listbox" aria-label="Instruments" className="max-h-[17rem] overflow-y-auto overscroll-contain">
+              {sections.map((section) => (
+                <div key={section.label}>
+                  <p className="px-2 pt-2 pb-1 text-[10.5px] font-semibold tracking-wide text-fg-3 uppercase">
+                    {section.label}
+                  </p>
+                  {section.items.map((item) => {
+                    const index = indexOf(item);
+                    const selected = item.symbol === key;
+                    const edit = custom.some((c) => c.symbol === item.symbol);
+                    return (
+                      <div key={item.symbol} className="flex items-center">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onMouseEnter={() => setActive(index)}
+                          onClick={() => choose(item)}
+                          className={cn(
+                            "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left",
+                            index === active && "bg-raised",
+                          )}
+                        >
+                          <span className="num shrink-0 text-[13px] font-medium">{item.symbol}</span>
+                          <span className="truncate text-[12px] text-fg-3">
+                            {edit ? `${item.pointValue} per 1.00` : item.name}
+                          </span>
+                          {selected && <Check size={13} className="ml-auto shrink-0 text-accent-text" aria-hidden />}
+                        </button>
+                        {edit && (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.symbol}`}
+                            title={`Remove ${item.symbol}`}
+                            onClick={() => remove(item.symbol)}
+                            className="mr-1 grid size-6 shrink-0 place-items-center rounded-md text-fg-3 transition-colors hover:bg-raised hover:text-fg active:scale-90"
+                          >
+                            <Trash2 size={12} aria-hidden />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+
+              {searching && !matches.length && (
+                <p className="px-2 py-2 text-[12.5px] leading-relaxed text-pretty text-fg-2">
+                  Nothing here matches “{query.trim()}”. Add it below and it is yours from now on.
+                </p>
+              )}
+            </div>
+
+            <div className="mt-0.5 grid gap-0.5 border-t border-line pt-1">
+              {!searching && (
+                <button
+                  type="button"
+                  aria-expanded={showAll}
+                  onClick={() => {
+                    setShowAll((v) => !v);
+                    setActive(-1);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[12.5px] text-fg-2 transition-colors hover:bg-raised hover:text-fg active:scale-[0.99]"
+                >
+                  <span>{showAll ? "Hide others" : "Others"}</span>
+                  <span className="num text-[11.5px] text-fg-3">{others.length}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openForm(query)}
+                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-medium text-accent-text transition-colors hover:bg-raised active:scale-[0.99]"
+              >
+                <Plus size={13} aria-hidden />
+                Add your own instrument
+              </button>
+            </div>
+          </div>
+        )}
         </div>
+      )}
+
+      {error && <p className="mt-1 text-[12px] text-fg">{error}</p>}
+
+      {!error && key && !lookup(key) && (
+        <p className="mt-1 text-[11.5px] leading-relaxed text-pretty text-fg-3">
+          {key} is not in the list.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              resetPanel();
+              openForm(key);
+            }}
+            className="font-medium text-accent-text underline-offset-2 hover:underline"
+          >
+            Add it as your own
+          </button>{" "}
+          so its contract size is filled in next time.
+        </p>
       )}
     </div>
   );
