@@ -10,6 +10,7 @@ import type {
   Workspace,
 } from "./types";
 import { normalizeAccount } from "./account";
+import { pushJournal } from "./cloud";
 import { DEFAULT_CHECKLIST, DEFAULT_ZONE } from "./types";
 
 /* ----------------------------------------------------------------- storage */
@@ -80,6 +81,9 @@ const DEFAULT_PREFS: Prefs = {
   cardStyle: "soft",
 };
 
+/** A fresh copy of the starting preferences, for screens that adopt a remote journal. */
+export const defaultPrefs = (): Prefs => ({ ...DEFAULT_PREFS });
+
 const EMPTY: Workspace = { accounts: [], trades: [], journal: {}, readingList: [], checklist: DEFAULT_CHECKLIST };
 
 /**
@@ -115,6 +119,7 @@ const listeners = new Set<() => void>();
 function commit(next: Partial<State>) {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
+  if (!applying) schedulePush();
 }
 
 // Another tab saved something: pick it up instead of overwriting it later.
@@ -155,6 +160,125 @@ export function setActiveUser(id: string) {
   state = load();
   listeners.forEach((l) => l());
 }
+
+/** Another namespace's workspace, read without switching the store to it. */
+export function storedWorkspaceFor(id: string): Workspace | null {
+  const raw = storage.get(`fillbook.${id}.journal`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Workspace;
+    return { ...EMPTY, ...parsed };
+  } catch {
+    return null;
+  }
+}
+
+/* --------------------------------------------------------------- cloud sync */
+
+export type SyncStatus = "local" | "idle" | "saving" | "saved" | "error";
+
+export interface SyncState {
+  status: SyncStatus;
+  /** When the last successful save landed. */
+  at: string | null;
+  message?: string;
+}
+
+let sync: SyncState = { status: "local", at: null };
+const syncListeners = new Set<() => void>();
+
+function setSync(next: Partial<SyncState>) {
+  sync = { ...sync, ...next };
+  syncListeners.forEach((l) => l());
+}
+
+const subscribeSync = (listener: () => void) => {
+  syncListeners.add(listener);
+  return () => {
+    syncListeners.delete(listener);
+  };
+};
+
+export const useSyncState = (): SyncState => useSyncExternalStore(subscribeSync, () => sync);
+export const getSyncState = () => sync;
+
+let cloudUserId: string | null = null;
+let applying = false;
+let pushing = false;
+let queued = false;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** Points saving at a signed-in account. Pair with setActiveUser. */
+export function attachCloud(id: string) {
+  cloudUserId = id;
+  setSync({ status: "idle", at: null, message: undefined });
+}
+
+export function detachCloud() {
+  cloudUserId = null;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  setSync({ status: "local", at: null, message: undefined });
+}
+
+/** Replaces local state with something fetched from the cloud, without echoing it back. */
+export function hydrate(next: Partial<State>) {
+  applying = true;
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+  applying = false;
+}
+
+function schedulePush() {
+  if (!cloudUserId) return;
+  if (timer) clearTimeout(timer);
+  setSync({ status: "saving", message: undefined });
+  timer = setTimeout(() => {
+    timer = null;
+    void flushPush();
+  }, 900);
+}
+
+async function flushPush() {
+  const id = cloudUserId;
+  if (!id) return;
+  if (pushing) {
+    queued = true;
+    return;
+  }
+  pushing = true;
+  try {
+    await pushJournal(id, {
+      workspace: state.workspace,
+      prefs: state.prefs,
+      savedAt: new Date().toISOString(),
+    });
+    setSync({ status: "saved", at: new Date().toISOString(), message: undefined });
+  } catch (error) {
+    setSync({ status: "error", message: error instanceof Error ? error.message : "Could not save." });
+  } finally {
+    pushing = false;
+    if (queued) {
+      queued = false;
+      schedulePush();
+    }
+  }
+}
+
+/** Save immediately — used when the tab is closing and by "save now" style actions. */
+export async function pushNow(): Promise<void> {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  await flushPush();
+}
+
+// A tab that is being closed should not lose its last edit to the debounce.
+window.addEventListener("pagehide", () => {
+  if (cloudUserId) void flushPush();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && cloudUserId) void flushPush();
+});
 
 /* ----------------------------------------------------------------- actions */
 

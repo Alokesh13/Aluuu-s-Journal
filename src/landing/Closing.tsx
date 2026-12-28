@@ -2,6 +2,7 @@ import { ChevronDown, Globe, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { navigate } from "../lib/router";
 import { cn } from "../utils/cn";
+import { cloudBacked } from "../lib/storage-mode";
 import { Cta, Eyebrow, Logo, Reveal, scrollToId, Section, SectionHead, startSignup, Tick, Wordmark } from "./ui";
 
 /* -------------------------------------------------------------------- pricing */
@@ -282,7 +283,9 @@ export function Footer() {
               trade.
             </p>
             <p className="mt-4 max-w-xs text-[11.5px] leading-relaxed text-lp-fg-3">
-              Everything is stored in your browser. Download a backup from the journal whenever you like.
+              {cloudBacked
+                ? "Your journal is saved to your account, so it follows you to any device you sign in on. Backups are one click away whenever you want one."
+                : "Everything is stored in your browser. Download a backup from the journal whenever you like."}
             </p>
           </div>
 
