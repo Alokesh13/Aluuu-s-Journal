@@ -37,15 +37,19 @@ const storage = {
 
 const makeId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-/** Everything is saved under a user id, so preferences stay with the person. */
-const user = (() => {
+/**
+ * Everything is saved under a user id, so preferences stay with the person.
+ * The id changes when somebody signs in or out; see setActiveUser below.
+ */
+function readUserId(): string {
   const saved = storage.get("fillbook.user");
   if (saved) return saved;
   const id = makeId();
   storage.set("fillbook.user", id);
   return id;
-})();
-const key = (name: string) => `fillbook.${user}.${name}`;
+}
+let userId = readUserId();
+const key = (name: string) => `fillbook.${userId}.${name}`;
 
 function readJson<T>(name: string): T | null {
   const raw = storage.get(key(name));
@@ -66,7 +70,7 @@ export interface State {
 }
 
 const DEFAULT_PREFS: Prefs = {
-  theme: "dark",
+  theme: "light",
   weekStart: 1,
   breakevenBand: 0.1,
   timeZone: DEFAULT_ZONE,
@@ -115,7 +119,7 @@ function commit(next: Partial<State>) {
 
 // Another tab saved something: pick it up instead of overwriting it later.
 window.addEventListener("storage", (e) => {
-  if (!e.key?.startsWith(`fillbook.${user}.`)) return;
+  if (!e.key?.startsWith(`fillbook.${userId}.`)) return;
   state = load();
   listeners.forEach((l) => l());
 });
@@ -132,6 +136,25 @@ export const useStore = <T,>(select: (s: State) => T): T =>
 
 export const workspaceOf = (s: State) => s.workspace;
 export const getState = () => state;
+
+/** The id every read and write is currently namespaced under. */
+export const activeUserId = () => userId;
+
+/** A brand-new, empty namespace: what a signed-out visitor sees. */
+export const freshUserId = () => makeId();
+
+/**
+ * Points the store at another user's data. Signing in reloads that person's
+ * journal; signing out drops back to an empty namespace without deleting
+ * anything, because the old keys are simply no longer read.
+ */
+export function setActiveUser(id: string) {
+  if (id === userId) return;
+  userId = id;
+  storage.set("fillbook.user", id);
+  state = load();
+  listeners.forEach((l) => l());
+}
 
 /* ----------------------------------------------------------------- actions */
 

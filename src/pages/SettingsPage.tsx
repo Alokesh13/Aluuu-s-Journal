@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, LogOut, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useDialogs } from "../components/forms/dialogs";
 import { HeaderBar } from "../components/shell/HeaderBar";
@@ -15,6 +15,7 @@ import {
 import { cn } from "../utils/cn";
 import { count, money } from "../lib/format";
 import { fullTypeLabel, isActive, statusLabel, statusOf, statusTone } from "../lib/account";
+import { signOut, useAuth } from "../lib/auth";
 import { actions } from "../lib/store";
 import {
   ACCOUNT_STATUSES,
@@ -145,6 +146,8 @@ export function SettingsPage() {
     <>
       <HeaderBar title="Settings" />
       <div className="grid max-w-3xl gap-3 px-4 pt-3 pb-6 @min-[60rem]/main:px-6">
+        <AccountPanel />
+
         <Panel title="Display">
           <Row title="Theme" text="Saved for you on this device.">
             <Segmented
@@ -324,5 +327,34 @@ export function SettingsPage() {
         </Panel>
       </div>
     </>
+  );
+}
+
+/** Who is signed in, and the way out. The journal is device-local, so this is the whole profile. */
+function AccountPanel() {
+  const user = useAuth();
+  if (!user) return null;
+  const since = new Date(user.createdAt);
+  const sinceLabel = Number.isNaN(since.getTime())
+    ? null
+    : since.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  return (
+    <Panel title="Account">
+      <Row
+        title={user.name}
+        text={`${user.email}${sinceLabel ? ` · journal created ${sinceLabel}` : ""}`}
+      >
+        <Button onClick={signOut} className="gap-1.5">
+          <LogOut size={14} aria-hidden />
+          Sign out
+        </Button>
+      </Row>
+      <p className="border-t border-line px-4 py-3 text-[12px] leading-relaxed text-pretty text-fg-3">
+        Accounts and trades are stored in this browser only, and this account keeps its own journal
+        separate from anyone else's on the device. Download a copy from{" "}
+        <span className="text-fg-2">Your data</span> before clearing site data or moving to another
+        computer.
+      </p>
+    </Panel>
   );
 }
