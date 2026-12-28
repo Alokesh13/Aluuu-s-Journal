@@ -1,32 +1,34 @@
 import { useSyncExternalStore } from "react";
-import { activeUserId, freshUserId, setActiveUser } from "./store";
+import { cloudSession, cloudSignIn, cloudSignOut, cloudSignUp, cloudMode, explainCloudError, onCloudAuthChange, pullJournal } from "./cloud";
+import { cloudBacked } from "./storage-mode";
+import { activeUserId, attachCloud, defaultPrefs, detachCloud, freshUserId, hydrate, pushNow, setActiveUser, storedWorkspaceFor } from "./store";
+import type { Prefs, Workspace } from "./types";
 
 /**
- * Local accounts.
+ * Who is using the journal.
  *
- * There is no server behind this journal: trades, notes and screenshots are
- * already stored in this browser, and the account that guards them is stored the
- * same way. Passwords are never kept — only a PBKDF2-SHA256 hash and its salt —
- * so the file is not readable at a glance, and each account keeps its own
- * journal (storage is namespaced by user id).
+ * Two modes, same interface:
  *
- * What it is not: protection from someone with the developer console on this
- * device, and not a way to reach the same journal from another computer. Both
- * are called out in the UI rather than quietly implied.
+ * - **cloud** (Supabase) — email + password handled by Supabase Auth, and one
+ *   `journals` row per user behind row-level security. Signing in on any device
+ *   brings the journal with you.
+ * - **local** — the fallback when no project is configured or the browser is
+ *   offline at boot: a PBKDF2 hash in this browser, and the journal only here.
+ *
+ * `authMode` says which one is live, so the UI can be honest about it.
  */
 
-export interface LocalUser {
+export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  salt: string;
-  hash: string;
-  iterations: number;
-  createdAt: string;
+  createdAt: string | null;
 }
 
 export interface AuthState {
-  user: LocalUser | null;
+  user: AuthUser | null;
+  /** False until a stored cloud session has been checked, so nobody sees a login flash. */
+  ready: boolean;
 }
 
 export class AuthError extends Error {
@@ -36,16 +38,24 @@ export class AuthError extends Error {
   }
 }
 
-const USERS_KEY = "fillbook.auth.users";
-const SESSION_KEY = "fillbook.auth.session";
-
-/** Enough to make guessing expensive, few enough to keep sign-in instant. */
-const ITERATIONS = 150_000;
-
+export const authMode: "cloud" | "local" = cloudBacked ? "cloud" : "local";
 export const MIN_PASSWORD = 8;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/* ----------------------------------------------------------------- storage */
+/** The namespace that existed before anyone signed in: the one a first sign-up claims. */
+const guestId = activeUserId();
+
+/* ------------------------------------------------------------------ local DB */
+
+interface LocalRecord extends AuthUser {
+  salt: string;
+  hash: string;
+  iterations: number;
+}
+
+const USERS_KEY = "fillbook.auth.users";
+const SESSION_KEY = "fillbook.auth.session";
+const ITERATIONS = 150_000;
 
 const memory = new Map<string, string>();
 
@@ -62,7 +72,7 @@ function write(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Kept in memory for this session, like the journal store does.
+    // Kept in memory for this session.
   }
 }
 
@@ -75,75 +85,40 @@ function drop(key: string) {
   }
 }
 
-/* ------------------------------------------------------------------ records */
-
-function users(): LocalUser[] {
+function localRecords(): LocalRecord[] {
   const raw = read(USERS_KEY);
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as LocalUser[]) : [];
+    return Array.isArray(parsed) ? (parsed as LocalRecord[]) : [];
   } catch {
     return [];
   }
 }
 
-const saveUsers = (list: LocalUser[]) => write(USERS_KEY, JSON.stringify(list));
+const saveLocalRecords = (list: LocalRecord[]) => write(USERS_KEY, JSON.stringify(list));
+const byEmail = (email: string) => localRecords().find((u) => u.email === email);
 
-const byEmail = (email: string) => users().find((u) => u.email === email);
+const publicUser = (record: LocalRecord): AuthUser => ({
+  id: record.id,
+  name: record.name,
+  email: record.email,
+  createdAt: record.createdAt,
+});
 
-function sessionUserId(): string | null {
+function localSessionUser(): AuthUser | null {
   const raw = read(SESSION_KEY);
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as { userId?: unknown };
-    return typeof parsed.userId === "string" ? parsed.userId : null;
+    const { userId } = JSON.parse(raw) as { userId?: string };
+    const record = localRecords().find((u) => u.id === userId);
+    return record ? publicUser(record) : null;
   } catch {
     return null;
   }
 }
 
-function resolve(): LocalUser | null {
-  const id = sessionUserId();
-  if (!id) return null;
-  return users().find((u) => u.id === id) ?? null;
-}
-
-let state: AuthState = { user: resolve() };
-const listeners = new Set<() => void>();
-
-function emit() {
-  state = { user: resolve() };
-  listeners.forEach((l) => l());
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-/** The signed-in account, or null. Also the gate the router uses. */
-export const useAuth = (): LocalUser | null =>
-  useSyncExternalStore(subscribe, () => state.user);
-
-export const currentUser = (): LocalUser | null => state.user;
-export const isSignedIn = (): boolean => state.user !== null;
-
-// Signing in on another tab should not leave this one on a stale screen.
-window.addEventListener("storage", (e) => {
-  if (e.key === USERS_KEY || e.key === SESSION_KEY) {
-    const previous = state.user?.id ?? null;
-    state = { user: resolve() };
-    const next = state.user?.id ?? null;
-    if (next) setActiveUser(next);
-    else if (previous) setActiveUser(freshUserId());
-    listeners.forEach((l) => l());
-  }
-});
-
-/* -------------------------------------------------------------------- crypto */
+/* ------------------------------------------------------------------ crypto */
 
 const encoder = new TextEncoder();
 
@@ -173,9 +148,7 @@ async function derive(password: string, salt: string, iterations: number): Promi
       "This browser can't create a secure account here. Open the journal over HTTPS or on localhost.",
     );
   }
-  const material = await subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, [
-    "deriveBits",
-  ]);
+  const material = await subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await subtle.deriveBits(
     { name: "PBKDF2", hash: "SHA-256", salt: fromBase64(salt), iterations },
     material,
@@ -184,7 +157,110 @@ async function derive(password: string, salt: string, iterations: number): Promi
   return toBase64(new Uint8Array(bits));
 }
 
-/* -------------------------------------------------------------------- public */
+/* -------------------------------------------------------------- auth state */
+
+let state: AuthState = { user: cloudMode ? null : localSessionUser(), ready: !cloudMode };
+const listeners = new Set<() => void>();
+
+function emit(next: Partial<AuthState>) {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+export const useAuthState = (): AuthState => useSyncExternalStore(subscribe, () => state);
+export const useAuth = (): AuthUser | null => useAuthState().user;
+export const currentUser = (): AuthUser | null => state.user;
+export const isSignedIn = (): boolean => state.user !== null;
+
+/* ------------------------------------------------------------------ adoption */
+
+function looksLikeJournal(workspace: Workspace | null): boolean {
+  if (!workspace) return false;
+  return (
+    workspace.accounts.length > 0 ||
+    workspace.trades.length > 0 ||
+    workspace.readingList.length > 0 ||
+    Object.keys(workspace.journal ?? {}).length > 0
+  );
+}
+
+/**
+ * Binds the store to a signed-in account and loads its journal: from the cloud
+ * when this account has saved one, otherwise from whatever was logged on this
+ * device before signing up, which is then pushed so nothing is stranded.
+ */
+let adopting: string | null = null;
+
+async function adopt(user: AuthUser): Promise<void> {
+  emit({ user, ready: true });
+  if (authMode !== "cloud") return;
+  // Supabase announces the new session while signUp/signIn is still resolving, so
+  // both paths can arrive here; only the first should fetch.
+  if (adopting === user.id) return;
+  adopting = user.id;
+  try {
+    await adoptJournal(user);
+  } finally {
+    adopting = null;
+  }
+}
+
+async function adoptJournal(user: AuthUser): Promise<void> {
+
+  const preSignup = storedWorkspaceFor(guestId);
+
+  attachCloud(user.id);
+  setActiveUser(user.id);
+
+  try {
+    const remote = await pullJournal(user.id);
+    const payload = remote.payload as { workspace?: Workspace; prefs?: Partial<Prefs> } | null;
+    if (payload?.workspace) {
+      hydrate({
+        workspace: { ...payload.workspace },
+        prefs: { ...defaultPrefs(), ...(payload.prefs ?? {}) },
+      });
+      return;
+    }
+    // No row yet: seed from the pre-signup namespace if this device had a journal.
+    if (looksLikeJournal(preSignup)) {
+      hydrate({ workspace: preSignup as Workspace });
+      await pushNow();
+    }
+  } catch {
+    // Offline at sign-in: the local cache for this account (if any) is already loaded,
+    // edits queue up and the settings panel shows the failure.
+  }
+}
+
+// Sessions outlive reloads; check once, before the router decides where to go.
+if (cloudMode) {
+  void cloudSession().then((existing) => {
+    if (existing) void adopt(existing.user);
+    else emit({ ready: true });
+  });
+
+  onCloudAuthChange((user) => {
+    if (!user) {
+      if (state.user) {
+        detachCloud();
+        emit({ user: null, ready: true });
+      }
+      return;
+    }
+    if (state.user?.id === user.id) return;
+    void adopt(user);
+  });
+}
+
+/* -------------------------------------------------------------- validation */
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
@@ -207,67 +283,93 @@ export function nameProblem(name: string): string | null {
   return null;
 }
 
-/**
- * Creates an account and signs it in.
- *
- * The first account on a browser inherits whatever was logged before signing up
- * (the journal has always worked without an account), so nothing is stranded.
- * Later accounts start from an empty journal.
- */
-export async function signUp(input: { name: string; email: string; password: string }): Promise<LocalUser> {
+function firstProblem(input: { name?: string; email: string; password: string }): string | null {
+  return (
+    (input.name === undefined ? null : nameProblem(input.name)) ??
+    emailProblem(input.email) ??
+    passwordProblem(input.password)
+  );
+}
+
+/* ------------------------------------------------------------------- public */
+
+export type SignUpResult = { user: AuthUser; needsConfirmation: boolean };
+
+export async function signUp(input: { name: string; email: string; password: string }): Promise<SignUpResult> {
   const name = input.name.trim();
   const email = normalizeEmail(input.email);
-
-  const problem = nameProblem(name) ?? emailProblem(email) ?? passwordProblem(input.password);
+  const problem = firstProblem({ name, email, password: input.password });
   if (problem) throw new AuthError(problem);
+
+  if (authMode === "cloud") {
+    try {
+      const { user, needsConfirmation } = await cloudSignUp({ name, email, password: input.password });
+      if (needsConfirmation) return { user, needsConfirmation: true };
+      await adopt(user);
+      return { user, needsConfirmation: false };
+    } catch (error) {
+      throw new AuthError(explainCloudError(error));
+    }
+  }
+
   if (byEmail(email)) {
     throw new AuthError("An account with that email already exists on this device. Sign in instead.");
   }
-
   const salt = randomSalt();
   const hash = await derive(input.password, salt, ITERATIONS);
-  const id = activeUserId();
-
-  const user: LocalUser = {
-    id,
+  const record: LocalRecord = {
+    id: activeUserId(),
     name,
     email,
+    createdAt: new Date().toISOString(),
     salt,
     hash,
     iterations: ITERATIONS,
-    createdAt: new Date().toISOString(),
   };
-
-  saveUsers([...users(), user]);
-  write(SESSION_KEY, JSON.stringify({ userId: id }));
-  setActiveUser(id);
-  emit();
-  return user;
+  saveLocalRecords([...localRecords(), record]);
+  write(SESSION_KEY, JSON.stringify({ userId: record.id }));
+  setActiveUser(record.id);
+  emit({ user: publicUser(record), ready: true });
+  return { user: publicUser(record), needsConfirmation: false };
 }
 
-export async function signIn(input: { email: string; password: string }): Promise<LocalUser> {
+export async function signIn(input: { email: string; password: string }): Promise<AuthUser> {
   const email = normalizeEmail(input.email);
   if (!email || !input.password) throw new AuthError("Enter your email and password.");
 
-  const user = byEmail(email);
-  if (!user) throw new AuthError("No account with that email on this device yet.");
-  if (!user.salt || !user.hash) throw new AuthError("That account is incomplete. Create a new one.");
+  if (authMode === "cloud") {
+    try {
+      const user = await cloudSignIn(email, input.password);
+      await adopt(user);
+      return user;
+    } catch (error) {
+      throw new AuthError(explainCloudError(error));
+    }
+  }
 
-  const hash = await derive(input.password, user.salt, user.iterations ?? ITERATIONS);
-  if (hash !== user.hash) throw new AuthError("That password does not match.");
+  const record = byEmail(email);
+  if (!record) throw new AuthError("No account with that email on this device yet.");
+  if (!record.salt || !record.hash) throw new AuthError("That account is incomplete. Create a new one.");
 
-  write(SESSION_KEY, JSON.stringify({ userId: user.id }));
-  setActiveUser(user.id);
-  emit();
-  return user;
+  const hash = await derive(input.password, record.salt, record.iterations ?? ITERATIONS);
+  if (hash !== record.hash) throw new AuthError("That password does not match.");
+
+  write(SESSION_KEY, JSON.stringify({ userId: record.id }));
+  setActiveUser(record.id);
+  emit({ user: publicUser(record), ready: true });
+  return publicUser(record);
 }
 
 /**
- * Ends the session and hides the journal behind the sign-in screen again. The
- * account's trades stay exactly where they were, under its own storage keys.
+ * Ends the session. In cloud mode the journal stays on the server; locally the
+ * account's keys stay in storage, just out of view.
  */
-export function signOut() {
+export async function signOut(): Promise<void> {
+  if (authMode === "cloud") {
+    detachCloud();
+    await cloudSignOut();
+  }
   drop(SESSION_KEY);
   setActiveUser(freshUserId());
-  emit();
+  emit({ user: null, ready: true });
 }

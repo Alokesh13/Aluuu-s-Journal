@@ -4,6 +4,7 @@ import { Button, Field } from "../components/ui";
 import {
   AuthError,
   MIN_PASSWORD,
+  authMode,
   emailProblem,
   nameProblem,
   passwordProblem,
@@ -51,6 +52,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
   const copy = COPY[mode];
@@ -82,8 +84,16 @@ export function AuthPage({ mode }: { mode: Mode }) {
 
     setBusy(true);
     try {
-      if (mode === "signup") await signUp({ name, email, password });
-      else await signIn({ email, password });
+      if (mode === "signup") {
+        const result = await signUp({ name, email, password });
+        if (result.needsConfirmation) {
+          // The project asks new accounts to confirm their email first.
+          setSentTo(email.trim());
+          return;
+        }
+      } else {
+        await signIn({ email, password });
+      }
       navigate(next, { replace: true });
     } catch (caught) {
       setError(caught instanceof AuthError ? caught.message : "Something went wrong. Try again.");
@@ -119,6 +129,24 @@ export function AuthPage({ mode }: { mode: Mode }) {
             <h1 className="text-[20px] font-semibold tracking-tight text-balance">{copy.title}</h1>
             <p className="mt-1.5 text-[13px] leading-relaxed text-pretty text-fg-2">{copy.lead}</p>
 
+            {sentTo ? (
+              <div className="mt-5 grid gap-3">
+                <p role="status" className="rounded-lg border border-line-strong bg-raised px-3 py-2.5 text-[12.5px] leading-relaxed text-pretty text-fg">
+                  Account created. Supabase sent a confirmation link to{" "}
+                  <span className="font-medium">{sentTo}</span> — open it, then sign in here.
+                </p>
+                <Button
+                  variant="primary"
+                  className="h-10 w-full text-[13.5px]"
+                  onClick={() => {
+                    setSentTo(null);
+                    navigate("/login", { replace: true });
+                  }}
+                >
+                  Go to sign in
+                </Button>
+              </div>
+            ) : (
             <form ref={formRef} noValidate onSubmit={onSubmit} className="mt-5 grid gap-3.5">
               {mode === "signup" && (
                 <Field label="Your name" error={nameError ?? undefined}>
@@ -199,6 +227,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 {busy ? "Working…" : copy.submit}
               </Button>
             </form>
+            )}
 
             <p className="mt-4 border-t border-line pt-3 text-[12.5px] text-fg-2">
               {copy.alt}{" "}
@@ -213,10 +242,9 @@ export function AuthPage({ mode }: { mode: Mode }) {
           </div>
 
           <p className="mt-3 text-[11.5px] leading-relaxed text-pretty text-fg-3">
-            This journal has no server. Accounts, trades and screenshots stay in this browser, and the
-            password protects the journal on this device only — it is hashed, never stored. Signing in on
-            another computer starts an empty journal; use Settings → Download data to move one across.
-            {mode === "login" && " There is no reset link: without a server, a forgotten password cannot be recovered."}
+            {authMode === "cloud"
+              ? "Your journal is stored with your account, so signing in on your phone, laptop or any other browser brings your accounts, trades, notes and settings with you. Passwords are handled by Supabase and never touch this app's own storage."
+              : "This journal has no server. Accounts, trades and screenshots stay in this browser, and the password protects the journal on this device only — it is hashed, never stored. Signing in on another computer starts an empty journal; use Settings → Download data to move one across."}
           </p>
 
           <p className="mt-2 text-[11.5px] text-fg-3">

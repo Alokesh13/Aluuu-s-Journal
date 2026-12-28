@@ -15,8 +15,8 @@ import {
 import { cn } from "../utils/cn";
 import { count, money } from "../lib/format";
 import { fullTypeLabel, isActive, statusLabel, statusOf, statusTone } from "../lib/account";
-import { signOut, useAuth } from "../lib/auth";
-import { actions } from "../lib/store";
+import { authMode, signOut, useAuth } from "../lib/auth";
+import { actions, useSyncState } from "../lib/store";
 import {
   ACCOUNT_STATUSES,
   ACCOUNT_STATUS_LABELS,
@@ -330,31 +330,66 @@ export function SettingsPage() {
   );
 }
 
-/** Who is signed in, and the way out. The journal is device-local, so this is the whole profile. */
+/** Who is signed in, where the journal is saved, and the way out. */
 function AccountPanel() {
   const user = useAuth();
+  const sync = useSyncState();
   if (!user) return null;
-  const since = new Date(user.createdAt);
-  const sinceLabel = Number.isNaN(since.getTime())
-    ? null
-    : since.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+
+  const created = user.createdAt ? new Date(user.createdAt) : null;
+  const sinceLabel =
+    created && !Number.isNaN(created.getTime())
+      ? created.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+      : null;
+
+  const syncLine =
+    authMode === "local"
+      ? "Saved on this device only."
+      : sync.status === "error"
+        ? `Not saved: ${sync.message ?? "the server could not be reached"}. Your edits are still on this device.`
+        : sync.status === "saving"
+          ? "Saving to your account…"
+          : sync.status === "saved"
+            ? `Saved to your account${sync.at ? ` at ${new Date(sync.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}.`
+            : "Signed in. Changes save as you go.";
+
   return (
     <Panel title="Account">
-      <Row
-        title={user.name}
-        text={`${user.email}${sinceLabel ? ` · journal created ${sinceLabel}` : ""}`}
-      >
-        <Button onClick={signOut} className="gap-1.5">
+      <Row title={user.name} text={`${user.email}${sinceLabel ? ` · journal created ${sinceLabel}` : ""}`}>
+        <Button onClick={() => void signOut()} className="gap-1.5">
           <LogOut size={14} aria-hidden />
           Sign out
         </Button>
       </Row>
-      <p className="border-t border-line px-4 py-3 text-[12px] leading-relaxed text-pretty text-fg-3">
-        Accounts and trades are stored in this browser only, and this account keeps its own journal
-        separate from anyone else's on the device. Download a copy from{" "}
-        <span className="text-fg-2">Your data</span> before clearing site data or moving to another
-        computer.
-      </p>
+      <div className="border-t border-line px-4 py-3">
+        <p
+          role="status"
+          className={cn(
+            "flex items-center gap-1.5 text-[12.5px]",
+            sync.status === "error" ? "text-fg" : "text-fg-2",
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "size-1.5 rounded-full",
+              sync.status === "error"
+                ? "bg-accent"
+                : sync.status === "saving"
+                  ? "bg-fg-3"
+                  : authMode === "cloud"
+                    ? "bg-profit"
+                    : "bg-fg-3",
+            )}
+          />
+          {syncLine}
+        </p>
+        <p className="mt-2 text-[12px] leading-relaxed text-pretty text-fg-3">
+          {authMode === "cloud"
+            ? "This journal is stored with your account, so signing in on another device brings your accounts, trades, notes and settings with you. It is still worth keeping a backup from Your data."
+            : "Accounts and trades are stored in this browser only, and this account keeps its own journal separate from anyone else's on the device. Download a copy from Your data before clearing site data or moving to another computer."}
+        </p>
+      </div>
     </Panel>
   );
 }
