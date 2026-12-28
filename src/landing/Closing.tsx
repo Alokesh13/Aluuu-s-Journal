@@ -2,7 +2,7 @@ import { ChevronDown, Globe, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { navigate } from "../lib/router";
 import { cn } from "../utils/cn";
-import { Cta, Eyebrow, Logo, openJournal, Reveal, scrollToId, Section, SectionHead, Tick, Wordmark } from "./ui";
+import { Cta, Eyebrow, Logo, Reveal, scrollToId, Section, SectionHead, startSignup, Tick, Wordmark } from "./ui";
 
 /* -------------------------------------------------------------------- pricing */
 
@@ -92,7 +92,7 @@ export function Pricing() {
                 </div>
                 <p className="mt-3 text-[13px] leading-relaxed text-pretty text-lp-fg-2">{plan.text}</p>
                 <Cta
-                  onClick={openJournal}
+                  onClick={startSignup}
                   variant={plan.highlight ? "primary" : "secondary"}
                   className="mt-5 w-full"
                 >
@@ -229,7 +229,7 @@ export function FinalCta() {
           install.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-          <Cta onClick={openJournal} arrow className="w-full sm:w-auto">
+          <Cta onClick={startSignup} arrow className="w-full sm:w-auto">
             Start Trading Smarter
           </Cta>
           <Cta onClick={() => scrollToId("faq")} variant="secondary" className="w-full sm:w-auto">

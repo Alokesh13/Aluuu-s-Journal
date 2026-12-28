@@ -1,5 +1,5 @@
 import { WorkspaceMock } from "./mockups";
-import { Cta, openJournal, Reveal, scrollToId } from "./ui";
+import { Cta, Reveal, scrollToId, startSignup } from "./ui";
 
 function Dot() {
   return <span className="size-1 rounded-full bg-lp-purple/70" aria-hidden />;
@@ -48,7 +48,7 @@ export function Hero() {
           </p>
 
           <div className="lp-rise lp-rise-3 mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-            <Cta onClick={openJournal} arrow className="w-full sm:w-auto">
+            <Cta onClick={startSignup} arrow className="w-full sm:w-auto">
               Start Trading Smarter
             </Cta>
             <Cta onClick={() => scrollToId("features")} variant="secondary" className="w-full sm:w-auto">

@@ -6,7 +6,9 @@ import { cn } from "../utils/cn";
 /* ------------------------------------------------------------------ actions */
 
 /** Every call to action lands in the journal itself. */
-export const openJournal = () => navigate("/dashboard");
+/** The site's own way in: visitors now land on a sign-in page before the journal. */
+export const startLogin = () => navigate("/login");
+export const startSignup = () => navigate("/signup");
 
 export function scrollToId(id: string) {
   const el = document.getElementById(id);

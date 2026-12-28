@@ -1,7 +1,7 @@
 import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "../utils/cn";
-import { Cta, Logo, openJournal, scrollToId, Wordmark } from "./ui";
+import { Cta, Logo, scrollToId, startLogin, startSignup, Wordmark } from "./ui";
 
 const LINKS = [
   { id: "features", label: "Features" },
@@ -110,12 +110,12 @@ export function Nav() {
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            onClick={openJournal}
+            onClick={startLogin}
             className="hidden h-9 items-center rounded-[8px] px-3 text-[13px] font-medium text-lp-fg-2 transition-colors hover:bg-lp-white/[0.05] hover:text-lp-fg sm:inline-flex"
           >
             Log In
           </button>
-          <Cta onClick={openJournal} className="h-9 px-4 text-[13px]">
+          <Cta onClick={startSignup} className="h-9 px-4 text-[13px]">
             Get Started
           </Cta>
           <button
@@ -165,13 +165,24 @@ export function Nav() {
           <Cta
             onClick={() => {
               setOpen(false);
-              openJournal();
+              startSignup();
             }}
             arrow
             className="w-full"
           >
             Start Trading Smarter
           </Cta>
+          {/* Log In is hidden on narrow bars, so the menu carries it too. */}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              startLogin();
+            }}
+            className="mt-1 rounded-lg py-2.5 text-center text-[13px] font-medium text-lp-fg-2 transition-colors hover:bg-lp-white/[0.05] hover:text-lp-fg"
+          >
+            Already have an account? Log In
+          </button>
         </div>
       </div>
     </header>

@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { DialogProvider } from "./components/forms/dialogs";
 import { LandingPage } from "./landing/LandingPage";
+import { AuthPage } from "./pages/AuthPage";
+import { useAuth } from "./lib/auth";
+import { useAppTheme } from "./lib/theme";
 import { Sidebar, TabBar } from "./components/shell/Sidebar";
 import { navigate } from "./lib/router";
 import { useView, ViewProvider } from "./lib/view";
@@ -62,20 +65,11 @@ function resolve(path: string): Entry | null {
 }
 
 function Shell() {
-  const { path, prefs } = useView();
+  const { path } = useView();
   const tradeId = path.match(/^\/trade\/([^/]+)$/)?.[1];
   const entry = tradeId ? null : resolve(path);
 
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = prefs.theme;
-    root.dataset.bg = prefs.bgTone;
-    root.dataset.style = prefs.cardStyle;
-    root.style.setProperty("--radius-card", `${prefs.radius}px`);
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", getComputedStyle(root).getPropertyValue("--bg").trim());
-  }, [prefs.theme, prefs.bgTone, prefs.cardStyle, prefs.radius]);
+  useAppTheme();
 
   useEffect(() => {
     document.title = `${entry?.title ?? "Trade"} · Aluuu's Journal`;
@@ -107,10 +101,34 @@ function Shell() {
   );
 }
 
-/** The marketing site is the front door; #/dashboard opens the journal itself. */
+/** The marketing site is public. Everything else needs an account. */
+const PUBLIC_PATHS = new Set(["/", "/home"]);
+const AUTH_PATHS = new Set(["/login", "/signup"]);
+
 function Root() {
   const { path } = useView();
-  if (path === "/" || path === "/home") return <LandingPage />;
+  const user = useAuth();
+
+  useEffect(() => {
+    // Signed in? The sign-in pages have nothing left to say.
+    if (user && AUTH_PATHS.has(path)) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    // Signed out? Remember where they wanted to go, then ask them to sign in.
+    if (!user && !PUBLIC_PATHS.has(path) && !AUTH_PATHS.has(path)) {
+      navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true });
+    }
+  }, [path, user]);
+
+  if (AUTH_PATHS.has(path)) {
+    if (user) return null;
+    return <AuthPage mode={path === "/signup" ? "signup" : "login"} />;
+  }
+  if (PUBLIC_PATHS.has(path)) return <LandingPage />;
+  // The redirect above is running; showing the shell now would flash a journal
+  // that is about to be replaced.
+  if (!user) return null;
   return <Shell />;
 }
 
