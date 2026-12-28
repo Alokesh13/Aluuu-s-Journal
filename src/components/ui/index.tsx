@@ -46,7 +46,7 @@ const BUTTON = {
 
 export const buttonClass = (variant: keyof typeof BUTTON = "outline", className?: string) =>
   cn(
-    "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-45 pointer-coarse:h-10",
+    "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-150 active:scale-[0.97] disabled:opacity-45 pointer-coarse:h-10",
     BUTTON[variant],
     className,
   );
@@ -71,7 +71,7 @@ export function IconButton({
       title={label}
       {...props}
       className={cn(
-        "inline-grid size-8 shrink-0 place-items-center rounded-lg text-fg-2 transition-colors hover:bg-raised hover:text-fg disabled:opacity-40 pointer-coarse:size-10",
+        "inline-grid size-8 shrink-0 place-items-center rounded-lg text-fg-2 transition-[color,background-color,scale] duration-150 hover:bg-raised hover:text-fg active:scale-90 disabled:opacity-40 pointer-coarse:size-10",
         className,
       )}
     />
@@ -176,7 +176,7 @@ export function Segmented<T extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex h-[1.8125rem] min-w-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap text-fg-2 transition-colors hover:text-fg disabled:opacity-40 disabled:hover:text-fg-2 pointer-coarse:h-9",
+              "inline-flex h-[1.8125rem] min-w-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap text-fg-2 transition-[color,background-color,box-shadow,scale] duration-150 hover:text-fg active:scale-[0.95] disabled:opacity-40 disabled:hover:text-fg-2 pointer-coarse:h-9",
               stretch && "flex-1",
               active && "bg-raised text-fg shadow-[inset_0_0_0_1px_var(--line)]",
             )}

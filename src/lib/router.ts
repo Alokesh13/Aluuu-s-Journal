@@ -37,7 +37,9 @@ export function navigate(to: string, opts: { replace?: boolean; overlay?: boolea
     // Some embedded previews block the history API. The view still updates.
   }
   current = to;
-  if (!samePage) window.scrollTo(0, 0);
+  // "instant" overrides the stylesheet's smooth scrolling: a new page should
+  // already be at its top, not scroll there while the reader waits.
+  if (!samePage) window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
   emit();
 }
 
