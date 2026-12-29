@@ -31,18 +31,12 @@ const UNITS: { value: CustomInstrument["unit"]; label: string }[] = [
 export function InstrumentPicker({
   symbol,
   onSymbol,
-  pointValueText,
-  onPointValue,
-  onLotSize,
   custom,
   onCustom,
   error,
 }: {
   symbol: string;
   onSymbol: (value: string) => void;
-  pointValueText: string;
-  onPointValue: (value: string) => void;
-  onLotSize?: (value: string) => void;
   custom: CustomInstrument[];
   onCustom: (list: CustomInstrument[]) => void;
   error?: string;
@@ -137,25 +131,14 @@ export function InstrumentPicker({
   }
 
   function choose(item: Instrument) {
+    // The instrument records what was traded. Size and P&L are typed in.
     onSymbol(item.symbol);
-    // A saved instrument's contract size is applied here too, so a fresh save
-    // does not depend on anything else having caught up yet.
-    if (saved.has(item.symbol)) {
-      onPointValue(String(item.pointValue));
-      onLotSize?.(String(item.lotSize));
-    }
     setOpen(false);
   }
 
   function openForm(prefill: string) {
     const existing = custom.find((c) => c.symbol === prefill.trim().toUpperCase());
-    setDraft(
-      existing ?? {
-        symbol: prefill.trim().toUpperCase(),
-        pointValue: Number(pointValueText) > 0 ? Number(pointValueText) : 1,
-        unit: "units",
-      },
-    );
+    setDraft(existing ?? { symbol: prefill.trim().toUpperCase(), pointValue: 1, unit: "units" });
     setProblem(null);
     setAdding(true);
   }
@@ -173,8 +156,6 @@ export function InstrumentPicker({
     const clean: CustomInstrument = { symbol: next, pointValue: draft.pointValue, unit: draft.unit };
     onCustom([...custom.filter((c) => c.symbol !== next), clean]);
     onSymbol(next);
-    onPointValue(String(clean.pointValue));
-    onLotSize?.(String(asInstrument(clean).lotSize));
     setOpen(false);
   }
 
@@ -279,7 +260,7 @@ export function InstrumentPicker({
                 }}
               />
               <span className="text-[11.5px] leading-relaxed text-fg-3">
-                What one unit is worth for each 1.00 of price movement.
+                Used by the lot-size tool. Trades keep whatever size and P&L you type.
               </span>
             </label>
             <div>

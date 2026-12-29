@@ -37,10 +37,13 @@ function OpenPositions() {
                 {plainNumber(t.quantity)} at {price(t.entry)}
               </span>
               <span className="text-fg-3">Opened {fmtDay(t.openedAt.slice(0, 10))}</span>
-              {t.stop !== null && (
+              {(t.risk !== undefined || t.stop !== null) && (
                 <span className="num text-fg-3">
-                  {money(Math.abs(t.entry - t.stop) * t.quantity * t.pointValue, currency.get(t.accountId) ?? "USD")} at
-                  risk
+                  {money(
+                    t.risk ?? Math.abs(t.entry - (t.stop ?? t.entry)) * t.quantity * t.pointValue,
+                    currency.get(t.accountId) ?? "USD",
+                  )}{" "}
+                  at risk
                 </span>
               )}
             </Link>

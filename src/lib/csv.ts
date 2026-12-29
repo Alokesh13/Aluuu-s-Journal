@@ -46,6 +46,8 @@ const HEADERS: Record<string, string[]> = {
   quantity: ["size", "quantity", "qty", "contracts", "shares"],
   pointValue: ["point value", "multiplier"],
   fees: ["fees", "fee", "commission", "commissions"],
+  risk: ["risk", "risk amount", "amount at risk", "risk $"],
+  net: ["net", "net p&l", "net pnl", "p&l", "pnl", "profit"],
   followedPlan: ["followed plan", "plan", "planned"],
   mistakes: ["mistakes", "mistake", "tags"],
   note: ["note", "notes", "comment"],
@@ -53,7 +55,7 @@ const HEADERS: Record<string, string[]> = {
 const REQUIRED = ["symbol", "side", "openedAt", "closedAt", "entry", "exit", "quantity"];
 
 const TEMPLATE_HEADER =
-  "symbol,side,setup,opened,closed,entry,exit,stop,size,point value,fees,followed plan,mistakes,note";
+  "symbol,side,setup,opened,closed,entry,exit,stop,size,point value,fees,followed plan,mistakes,note,risk,p&l";
 
 function readTime(raw: string): LocalTime | null {
   const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{2})/);
@@ -137,6 +139,8 @@ export function readTrades(text: string, account: Account, existing: Trade[]): I
       stop: readNumber(cell("stop")),
       takeProfit: readNumber(cell("takeProfit") ?? "") ?? undefined,
       fees: Math.abs(readNumber(cell("fees")) ?? 0),
+      risk: Math.abs(readNumber(cell("risk")) ?? 0) || undefined,
+      net: readNumber(cell("net")) ?? undefined,
       followedPlan: !["no", "n", "false", "0"].includes(plan),
       mistakes: cell("mistakes").split(/[;|]/).map((m) => m.trim()).filter(Boolean),
       note: cell("note") || undefined,
@@ -174,6 +178,8 @@ export function writeTrades(trades: Trade[]): string {
       t.followedPlan ? "yes" : "no",
       t.mistakes.join("; "),
       t.note ?? "",
+      t.risk ?? "",
+      t.net ?? "",
     ]
       .map(quote)
       .join(","),

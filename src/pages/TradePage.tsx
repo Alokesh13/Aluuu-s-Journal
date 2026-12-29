@@ -60,12 +60,14 @@ export function TradePage({ id }: { id: string }) {
     ["Stop", trade.stop === null ? "None" : price(trade.stop)],
     ["Take profit", trade.takeProfit === undefined ? "–" : price(trade.takeProfit)],
     ["Planned R:R", rr ? `1 : ${rr.toFixed(2)}` : "–"],
-    ["Result", trade.result ? OUTCOME_LABEL[trade.result] : "From prices"],
-    ["Net P&L source", trade.net !== undefined ? "Entered by hand" : "Calculated from prices"],
-    ["Contract size", plainNumber(trade.pointValue)],
-    ["Lot size", trade.lotSize ? plainNumber(trade.lotSize) : "–"],
+    ["Result", trade.result ? OUTCOME_LABEL[trade.result] : trade.net !== undefined ? "From your P&L" : "From prices"],
+    ["Net P&L", trade.net !== undefined ? "Entered by you" : "Calculated from prices"],
     ["Fees", money(trade.fees, account.currency)],
-    ["At risk", money(risk, account.currency) + (trade.stop === null ? " (account default)" : "")],
+    [
+      "At risk",
+      money(risk, account.currency) +
+        (trade.risk !== undefined ? " (entered by you)" : trade.stop === null ? " (account default)" : " (from the stop)"),
+    ],
   ];
 
   return (
