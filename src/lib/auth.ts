@@ -1,35 +1,30 @@
 import { useSyncExternalStore } from "react";
+import { backendConfigured, pullJournal } from "./backend";
 import {
-  cloudAdoptRecovery,
-  cloudReauthenticate,
-  cloudRequestReset,
-  cloudSession,
-  cloudSignIn,
-  cloudSignOut,
-  cloudSignUp,
-  cloudMode,
-  cloudUpdatePassword,
-  explainCloudError,
-  onCloudAuthChange,
-  pullJournal,
-} from "./cloud";
-import { clearRecoveryActive, markRecoveryActive, recoveryActive, takeRecoveryTicket } from "./recovery";
-import { cloudBacked } from "./storage-mode";
-import { activeUserId, attachCloud, defaultPrefs, detachCloud, freshUserId, hydrate, pushNow, setActiveUser, storedWorkspaceFor } from "./store";
+  activeUserId,
+  attachSync,
+  defaultPrefs,
+  detachSync,
+  freshUserId,
+  hydrate,
+  pushNow,
+  rekeyUser,
+  setActiveUser,
+  storedWorkspaceFor,
+} from "./store";
 import type { Prefs, Workspace } from "./types";
 
 /**
  * Who is using the journal.
  *
- * Two modes, same interface:
+ * Accounts live in this browser: a PBKDF2 hash of the password in local storage,
+ * and the journal for that account in the same place. Nothing is sent anywhere
+ * unless a backend has been configured (see `backend.ts`), in which case the
+ * journal is also kept there so the same account opens on another device.
  *
- * - **cloud** (Supabase) — email + password handled by Supabase Auth, and one
- *   `journals` row per user behind row-level security. Signing in on any device
- *   brings the journal with you.
- * - **local** — the fallback when no project is configured or the browser is
- *   offline at boot: a PBKDF2 hash in this browser, and the journal only here.
- *
- * `authMode` says which one is live, so the UI can be honest about it.
+ * Signing up hands over a one-time **recovery code**. It is the only way back
+ * into a journal whose password has been forgotten, and it never leaves the
+ * browser either — so it has to be written down.
  */
 
 export interface AuthUser {
@@ -39,17 +34,10 @@ export interface AuthUser {
   createdAt: string | null;
 }
 
-/**
- * Where a password-reset link stands: `active` means the link worked and a new
- * password can be chosen, `expired` means it did not.
- */
-export type RecoveryState = "none" | "active" | "expired";
-
 export interface AuthState {
   user: AuthUser | null;
-  /** False until a stored cloud session has been checked, so nobody sees a login flash. */
+  /** Kept for the router: the stored session is read synchronously. */
   ready: boolean;
-  recovery: RecoveryState;
 }
 
 export class AuthError extends Error {
@@ -59,8 +47,8 @@ export class AuthError extends Error {
   }
 }
 
-export const authMode: "cloud" | "local" = cloudBacked ? "cloud" : "local";
 export const MIN_PASSWORD = 8;
+export const RECOVERY_CODE_LENGTH = 10;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** The namespace that existed before anyone signed in: the one a first sign-up claims. */
@@ -72,6 +60,10 @@ interface LocalRecord extends AuthUser {
   salt: string;
   hash: string;
   iterations: number;
+  /** The recovery code, hashed the same way as a password. */
+  codeSalt?: string;
+  codeHash?: string;
+  codeIterations?: number;
 }
 
 const USERS_KEY = "fillbook.auth.users";
@@ -178,9 +170,52 @@ async function derive(password: string, salt: string, iterations: number): Promi
   return toBase64(new Uint8Array(bits));
 }
 
+/**
+ * The account id is derived from the email, so signing up with the same address
+ * on another device opens the same document on the backend (when there is one)
+ * instead of a second, empty journal.
+ */
+async function idFor(email: string): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return `u${Math.random().toString(36).slice(2, 14)}`;
+  const digest = await subtle.digest("SHA-256", encoder.encode(`journal:${email}`));
+  return `u${toBase64(new Uint8Array(digest))
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, 20)}`;
+}
+
+/* --------------------------------------------------------- recovery codes */
+
+// No I, O, 0 or 1: a code that has been written down by hand should not be
+// ambiguous when it is typed back in.
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function makeRecoveryCode(): string {
+  const bytes = new Uint8Array(RECOVERY_CODE_LENGTH);
+  crypto.getRandomValues(bytes);
+  const chars = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]);
+  return `${chars.slice(0, 5).join("")}-${chars.slice(5).join("")}`;
+}
+
+/** Codes are compared without dashes, spaces or case. */
+export const normalizeRecoveryCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/**
+ * Older builds gave every account a random id. The id is derived from the email
+ * now, so one account opens one journal on any device with a backend; this moves
+ * an existing journal across the first time that account is seen.
+ */
+async function canonicalise(record: LocalRecord): Promise<LocalRecord> {
+  const canonical = await idFor(record.email);
+  if (canonical === record.id) return record;
+  rekeyUser(record.id, canonical);
+  saveLocalRecords(localRecords().map((r) => (r.id === record.id ? { ...r, id: canonical } : r)));
+  return { ...record, id: canonical };
+}
+
 /* -------------------------------------------------------------- auth state */
 
-let state: AuthState = { user: cloudMode ? null : localSessionUser(), ready: !cloudMode, recovery: "none" };
+let state: AuthState = { user: localSessionUser(), ready: true };
 const listeners = new Set<() => void>();
 
 function emit(next: Partial<AuthState>) {
@@ -197,8 +232,6 @@ const subscribe = (listener: () => void) => {
 
 export const useAuthState = (): AuthState => useSyncExternalStore(subscribe, () => state);
 export const useAuth = (): AuthUser | null => useAuthState().user;
-/** `active` once a reset link has produced a session; see `completePasswordReset`. */
-export const useRecovery = (): RecoveryState => useAuthState().recovery;
 export const currentUser = (): AuthUser | null => state.user;
 export const isSignedIn = (): boolean => state.user !== null;
 
@@ -215,34 +248,16 @@ function looksLikeJournal(workspace: Workspace | null): boolean {
 }
 
 /**
- * Binds the store to a signed-in account and loads its journal: from the cloud
- * when this account has saved one, otherwise from whatever was logged on this
- * device before signing up, which is then pushed so nothing is stranded.
+ * Binds the store to a signed-in account: its local journal is loaded straight
+ * away, and when a backend is configured that copy is pulled over it (or this
+ * device's journal is pushed up, if the backend has nothing yet).
  */
-let adopting: string | null = null;
-/** True while a reset link is being turned into a session. */
-let recovering = false;
-
 async function adopt(user: AuthUser): Promise<void> {
   emit({ user, ready: true });
-  if (authMode !== "cloud") return;
-  // Supabase announces the new session while signUp/signIn is still resolving, so
-  // both paths can arrive here; only the first should fetch.
-  if (adopting === user.id) return;
-  adopting = user.id;
-  try {
-    await adoptJournal(user);
-  } finally {
-    adopting = null;
-  }
-}
-
-async function adoptJournal(user: AuthUser): Promise<void> {
-
   const preSignup = storedWorkspaceFor(guestId);
-
-  attachCloud(user.id);
+  attachSync(user.id);
   setActiveUser(user.id);
+  if (!backendConfigured) return;
 
   try {
     const remote = await pullJournal(user.id);
@@ -254,66 +269,43 @@ async function adoptJournal(user: AuthUser): Promise<void> {
       });
       return;
     }
-    // No row yet: seed from the pre-signup namespace if this device had a journal.
+    // Nothing on the backend yet: seed it from whatever was logged on this
+    // device before signing up, so nothing is stranded.
     if (looksLikeJournal(preSignup)) {
       hydrate({ workspace: preSignup as Workspace });
       await pushNow();
     }
   } catch {
-    // Offline at sign-in: the local cache for this account (if any) is already loaded,
-    // edits queue up and the settings panel shows the failure.
+    // Offline at sign-in: the local copy for this account is already loaded and
+    // edits stay on this device until the backend answers again.
   }
 }
 
-// Sessions outlive reloads; check once, before the router decides where to go.
-// A reset link carries its own session, so it is handled first.
-if (cloudMode) {
-  const ticket = takeRecoveryTicket();
-  if (ticket) {
-    // A reset must not touch the journal: no pulling a row, and above all no
-    // seeding this device's guest journal into an account that never asked for it.
-    recovering = true;
-    void cloudAdoptRecovery(ticket)
-      .then((user) => {
-        if (user) {
-          markRecoveryActive();
-          emit({ user, ready: true, recovery: "active" });
-        } else {
-          emit({ ready: true, recovery: "expired" });
-        }
-      })
-      .finally(() => {
-        recovering = false;
-      });
-  } else {
-    void cloudSession().then((existing) => {
-      // Reloaded mid-reset: keep the proof and the form, rather than stranding
-      // someone on "no link" while they are already authenticated.
-      if (existing && recoveryActive()) {
-        recovering = true;
-        emit({ user: existing.user, ready: true, recovery: "active" });
-        recovering = false;
-        return;
-      }
-      if (existing) void adopt(existing.user);
-      else emit({ ready: true });
+// A session outlives reloads: pick the journal back up without a flash.
+async function resumeSession(restored: AuthUser): Promise<void> {
+  const record = localRecords().find((r) => r.id === restored.id);
+  const user = record ? publicUser(await canonicalise(record)) : restored;
+  if (user.id !== restored.id) {
+    write(SESSION_KEY, JSON.stringify({ userId: user.id }));
+    emit({ user });
+  }
+  attachSync(user.id);
+  setActiveUser(user.id);
+  if (!backendConfigured) return;
+  try {
+    const remote = await pullJournal(user.id);
+    const payload = remote.payload as { workspace?: Workspace; prefs?: Partial<Prefs> } | null;
+    if (!payload?.workspace) return;
+    hydrate({
+      workspace: { ...payload.workspace },
+      prefs: { ...defaultPrefs(), ...(payload.prefs ?? {}) },
     });
+  } catch {
+    // The local copy is what is on screen.
   }
-
-  onCloudAuthChange((user) => {
-    // The recovery session announces itself too; it is handled above, without adoption.
-    if (recovering) return;
-    if (!user) {
-      if (state.user) {
-        detachCloud();
-        emit({ user: null, ready: true });
-      }
-      return;
-    }
-    if (state.user?.id === user.id) return;
-    void adopt(user);
-  });
 }
+
+if (state.user) void resumeSession(state.user);
 
 /* -------------------------------------------------------------- validation */
 
@@ -348,7 +340,13 @@ function firstProblem(input: { name?: string; email: string; password: string })
 
 /* ------------------------------------------------------------------- public */
 
-export type SignUpResult = { user: AuthUser; needsConfirmation: boolean };
+export type SignUpResult = { user: AuthUser; recoveryCode: string };
+
+/**
+ * The account created but not yet entered: the recovery code has to be seen
+ * first, so the session only starts when `confirmSignUp` is called.
+ */
+let pendingSignUp: string | null = null;
 
 export async function signUp(input: { name: string; email: string; password: string }): Promise<SignUpResult> {
   const name = input.name.trim();
@@ -356,100 +354,69 @@ export async function signUp(input: { name: string; email: string; password: str
   const problem = firstProblem({ name, email, password: input.password });
   if (problem) throw new AuthError(problem);
 
-  if (authMode === "cloud") {
-    try {
-      const { user, needsConfirmation } = await cloudSignUp({ name, email, password: input.password });
-      if (needsConfirmation) return { user, needsConfirmation: true };
-      await adopt(user);
-      return { user, needsConfirmation: false };
-    } catch (error) {
-      throw new AuthError(explainCloudError(error));
-    }
-  }
-
   if (byEmail(email)) {
     throw new AuthError("An account with that email already exists on this device. Sign in instead.");
   }
+
   const salt = randomSalt();
   const hash = await derive(input.password, salt, ITERATIONS);
+  const recoveryCode = makeRecoveryCode();
+  const codeSalt = randomSalt();
+  const codeHash = await derive(normalizeRecoveryCode(recoveryCode), codeSalt, ITERATIONS);
   const record: LocalRecord = {
-    id: activeUserId(),
+    id: await idFor(email),
     name,
     email,
     createdAt: new Date().toISOString(),
     salt,
     hash,
     iterations: ITERATIONS,
+    codeSalt,
+    codeHash,
+    codeIterations: ITERATIONS,
   };
-  saveLocalRecords([...localRecords(), record]);
+  saveLocalRecords([...localRecords().filter((r) => r.id !== record.id), record]);
+  // The journal does not open until the code has been seen and acknowledged.
+  pendingSignUp = record.id;
+  return { user: publicUser(record), recoveryCode };
+}
+
+/** Opens the journal for the account that was just created. */
+export async function confirmSignUp(): Promise<AuthUser> {
+  const record = localRecords().find((r) => r.id === pendingSignUp);
+  pendingSignUp = null;
+  if (!record) throw new AuthError("That sign-up has already been finished. Sign in instead.");
   write(SESSION_KEY, JSON.stringify({ userId: record.id }));
-  setActiveUser(record.id);
-  emit({ user: publicUser(record), ready: true });
-  return { user: publicUser(record), needsConfirmation: false };
+  await adopt(publicUser(record));
+  return publicUser(record);
 }
 
 export async function signIn(input: { email: string; password: string }): Promise<AuthUser> {
   const email = normalizeEmail(input.email);
   if (!email || !input.password) throw new AuthError("Enter your email and password.");
 
-  if (authMode === "cloud") {
-    try {
-      const user = await cloudSignIn(email, input.password);
-      await adopt(user);
-      return user;
-    } catch (error) {
-      throw new AuthError(explainCloudError(error));
-    }
-  }
-
   const record = byEmail(email);
-  if (!record) throw new AuthError("No account with that email on this device yet.");
+  if (!record) throw new AuthError("No account with that email in this browser yet.");
   if (!record.salt || !record.hash) throw new AuthError("That account is incomplete. Create a new one.");
 
   const hash = await derive(input.password, record.salt, record.iterations ?? ITERATIONS);
   if (hash !== record.hash) throw new AuthError("That password does not match.");
 
-  write(SESSION_KEY, JSON.stringify({ userId: record.id }));
-  setActiveUser(record.id);
-  emit({ user: publicUser(record), ready: true });
-  return publicUser(record);
+  const current = await canonicalise(record);
+  write(SESSION_KEY, JSON.stringify({ userId: current.id }));
+  await adopt(publicUser(current));
+  return publicUser(current);
 }
 
 /**
- * Ends the session. In cloud mode the journal stays on the server; locally the
- * account's keys stay in storage, just out of view.
+ * Ends the session. The account and its journal stay in this browser, just out
+ * of view, so signing back in brings everything back.
  */
 export async function signOut(): Promise<void> {
-  if (authMode === "cloud") {
-    detachCloud();
-    await cloudSignOut();
-  }
+  detachSync();
   drop(SESSION_KEY);
-  clearRecoveryActive();
   setActiveUser(freshUserId());
-  emit({ user: null, ready: true, recovery: "none" });
-}
-
-/* ------------------------------------------------------------ password reset */
-
-/**
- * Emails a one-use reset link. Deliberately says nothing about whether the
- * address has an account, so the form cannot be used to find out.
- */
-export async function requestPasswordReset(email: string): Promise<void> {
-  const clean = normalizeEmail(email);
-  const problem = emailProblem(clean);
-  if (problem) throw new AuthError(problem);
-  if (authMode === "local") {
-    throw new AuthError(
-      "This journal keeps its accounts in this browser, so there is no email to send a link to. If you are still signed in, change the password from Settings → Account.",
-    );
-  }
-  try {
-    await cloudRequestReset(clean);
-  } catch (error) {
-    throw new AuthError(explainCloudError(error));
-  }
+  emit({ user: null, ready: true });
 }
 
 /**
@@ -470,25 +437,6 @@ export async function changePassword(input: {
   if (input.next !== input.confirm) throw new AuthError("The two new passwords do not match.");
   if (input.next === input.current) throw new AuthError("The new password has to be different from the old one.");
 
-  if (authMode === "cloud") {
-    try {
-      await cloudReauthenticate(user.email, input.current);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new AuthError(
-        /invalid login credentials/i.test(message)
-          ? "That current password does not match."
-          : explainCloudError(error),
-      );
-    }
-    try {
-      await cloudUpdatePassword(input.next);
-      return "Password changed. Use the new one the next time you sign in.";
-    } catch (error) {
-      throw new AuthError(explainCloudError(error));
-    }
-  }
-
   const record = localRecords().find((r) => r.id === user.id);
   if (!record) throw new AuthError("That account is not in this browser any more. Sign in again.");
   const current = await derive(input.current, record.salt, record.iterations ?? ITERATIONS);
@@ -499,31 +447,72 @@ export async function changePassword(input: {
   saveLocalRecords(
     localRecords().map((r) => (r.id === record.id ? { ...r, salt, hash, iterations: ITERATIONS } : r)),
   );
-  return "Password changed on this device. Use the new one next time you sign in here.";
+  return "Password changed. Use the new one the next time you sign in.";
 }
 
 /**
- * Finishes a reset: the link has already produced a session, so this only sets
- * the new password. Signing out afterwards means the new password is proven at
- * the next sign-in rather than assumed.
+ * Issues a fresh recovery code for the signed-in account, after checking the
+ * password. The old code stops working the moment this returns.
  */
-export async function completePasswordReset(next: string, confirm: string): Promise<void> {
-  if (!next) throw new AuthError("Choose a new password.");
-  if (next.length < MIN_PASSWORD) throw new AuthError(`Use at least ${MIN_PASSWORD} characters for the new password.`);
-  if (next !== confirm) throw new AuthError("The two passwords do not match.");
-  if (authMode !== "cloud") throw new AuthError("Password reset needs the cloud journal, which is not configured here.");
-  // A reset is only allowed on the strength of the emailed link — never just
-  // because a session happens to be open on this machine.
-  if (!state.user || state.recovery !== "active")
-    throw new AuthError("That reset link has expired. Request a new one and open it straight away.");
+export async function resetRecoveryCode(current: string): Promise<string> {
+  const user = state.user;
+  if (!user) throw new AuthError("Sign in first, then ask for a new code.");
+  if (!current) throw new AuthError("Enter your current password.");
+  const record = localRecords().find((r) => r.id === user.id);
+  if (!record) throw new AuthError("That account is not in this browser any more. Sign in again.");
+  const typed = await derive(current, record.salt, record.iterations ?? ITERATIONS);
+  if (typed !== record.hash) throw new AuthError("That current password does not match.");
 
-  try {
-    await cloudUpdatePassword(next);
-  } catch (error) {
-    throw new AuthError(explainCloudError(error));
-  }
+  const recoveryCode = makeRecoveryCode();
+  const codeSalt = randomSalt();
+  const codeHash = await derive(normalizeRecoveryCode(recoveryCode), codeSalt, ITERATIONS);
+  saveLocalRecords(
+    localRecords().map((r) =>
+      r.id === record.id ? { ...r, codeSalt, codeHash, codeIterations: ITERATIONS } : r,
+    ),
+  );
+  return recoveryCode;
+}
 
-  // The link-only session ends here, so the new password is proven at the next
-  // sign-in instead of being taken on trust.
-  await signOut();
+/**
+ * Gets a forgotten password back with the recovery code handed over at sign-up.
+ * The code is checked against its own hash, then replaced: a code that has been
+ * used once is no longer good for anything.
+ */
+export async function recoverPassword(input: {
+  email: string;
+  code: string;
+  next: string;
+  confirm: string;
+}): Promise<{ recoveryCode: string }> {
+  const email = normalizeEmail(input.email);
+  if (emailProblem(email)) throw new AuthError("Enter the email you signed up with.");
+  const code = normalizeRecoveryCode(input.code);
+  if (code.length !== RECOVERY_CODE_LENGTH)
+    throw new AuthError(`A recovery code is ${RECOVERY_CODE_LENGTH} characters, like ABCDE-FGHJK.`);
+  if (!input.next) throw new AuthError("Choose a new password.");
+  if (input.next.length < MIN_PASSWORD)
+    throw new AuthError(`Use at least ${MIN_PASSWORD} characters for the new password.`);
+  if (input.next !== input.confirm) throw new AuthError("The two passwords do not match.");
+
+  const record = byEmail(email);
+  const refusal = new AuthError("That email and recovery code do not match an account in this browser.");
+  if (!record?.codeSalt || !record.codeHash) throw refusal;
+
+  const typed = await derive(code, record.codeSalt, record.codeIterations ?? ITERATIONS);
+  if (typed !== record.codeHash) throw refusal;
+
+  const recoveryCode = makeRecoveryCode();
+  const salt = randomSalt();
+  const hash = await derive(input.next, salt, ITERATIONS);
+  const codeSalt = randomSalt();
+  const codeHash = await derive(normalizeRecoveryCode(recoveryCode), codeSalt, ITERATIONS);
+  saveLocalRecords(
+    localRecords().map((r) =>
+      r.id === record.id
+        ? { ...r, salt, hash, iterations: ITERATIONS, codeSalt, codeHash, codeIterations: ITERATIONS }
+        : r,
+    ),
+  );
+  return { recoveryCode };
 }
