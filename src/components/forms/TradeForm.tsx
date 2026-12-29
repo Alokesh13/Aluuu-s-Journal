@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { accountOption, isFinished, statusLabel } from "../../lib/account";
-import { netOf } from "../../lib/calc";
 import { zonedTime } from "../../lib/dates";
 import { money, plainNumber, price, rMultiple } from "../../lib/format";
 import { bytesOf, readImage, shotsRoom, useNotice, type Shots } from "../../lib/image";
@@ -265,18 +264,13 @@ function TradeEditor({
   const [exit, setExit] = useState(text(trade?.exit));
   const [stop, setStop] = useState(text(trade?.stop));
   const [target, setTarget] = useState(text(trade?.takeProfit));
-  const [mode, setMode] = useState<"size" | "risk">("size");
-  const [riskPct, setRiskPct] = useState(() => {
-    if (trade?.stop && trade.entry !== trade.stop && account)
-      return round4(((Math.abs(trade.entry - trade.stop) * trade.quantity * trade.pointValue) / account.startingBalance) * 100).toString();
-    return String(account?.defaultRiskPct ?? 1);
-  });
   const [quantity, setQuantity] = useState(text(trade?.quantity) || "1");
   const [fees, setFees] = useState(text(trade?.fees) || "0");
+  const [riskText, setRiskText] = useState(text(trade?.risk));
+  // Recorded with the trade for the CSV export and for trades imported without a
+  // P&L. Never shown, and never used to size a position.
   const [pointValue, setPointValue] = useState(text(trade?.pointValue) || "1");
-  const [lotSize, setLotSize] = useState(() => String(trade?.lotSize ?? instrumentFor(trade?.symbol ?? "")?.lotSize ?? 1));
-  const [contractOpen, setContractOpen] = useState(false);
-  const [contractTouched, setContractTouched] = useState(false);
+  const [lotSize, setLotSize] = useState(String(trade?.lotSize ?? 1));
   const [followedPlan, setFollowedPlan] = useState(trade?.followedPlan ?? true);
   const [mistakes, setMistakes] = useState<string[]>(trade?.mistakes ?? []);
   const [feelings, setFeelings] = useState<string[]>(trade?.feelings ?? []);
@@ -299,81 +293,31 @@ function TradeEditor({
     stop: readNumber(stop),
     target: readNumber(target),
     qty: readNumber(quantity),
-    pv: readNumber(pointValue),
   };
   const feeTotal = Math.abs(readNumber(fees) ?? 0);
-  const pct = Math.max(0, readNumber(riskPct) ?? 0);
-  const balance = account?.startingBalance ?? 0;
   const stopDistance =
     n.entry !== null && n.stop !== null && n.entry !== n.stop ? Math.abs(n.entry - n.stop) : null;
-  const wanted = (pct / 100) * balance;
-  const sizedFromRisk = stopDistance && n.pv ? round4(wanted / (stopDistance * n.pv)) : null;
-  const size = mode === "size" ? (sizedFromRisk ?? n.qty) : n.qty;
-  const atRisk = stopDistance && n.pv && size ? stopDistance * n.pv * size : null;
-  const lotN = Math.max(0, readNumber(lotSize) ?? 0);
-  const units = size && lotN ? size * lotN : null;
+  // Everything about size and risk is typed by the trader — nothing is worked
+  // backwards from the account balance.
+  const size = n.qty;
+  const atRisk = Math.abs(readNumber(riskText) ?? 0);
   const unitLabel = unitFor(symbol);
-
-  const onRisk = (value: string) => {
-    setRiskPct(value);
-    const next = Math.max(0, readNumber(value) ?? 0);
-    const computed =
-      stopDistance && n.pv && balance ? round4(((next / 100) * balance) / (stopDistance * n.pv)) : null;
-    if (computed !== null && computed > 0) {
-      setQuantity(String(computed));
-      setMode("size");
-    }
-  };
-
-  const onSize = (value: string) => {
-    setQuantity(value);
-    const next = readNumber(value);
-    if (next && stopDistance && n.pv && balance) {
-      setRiskPct(round4((stopDistance * n.pv * next * 100) / balance).toString());
-      setMode("risk");
-    }
-  };
-
-  const sizeText = mode === "size" && sizedFromRisk !== null ? plainNumber(sizedFromRisk) : quantity;
   const plannedRR =
     n.target !== null && n.entry !== null && stopDistance ? Math.abs(n.target - n.entry) / stopDistance : null;
 
-  const closed =
-    account && n.entry !== null && n.exit !== null && closedAt
-      ? ({
-          ...trade,
-          id: trade?.id ?? "",
-          accountId,
-          symbol: symbol.trim().toUpperCase(),
-          side,
-          setup: setup.trim() || "No setup",
-          openedAt,
-          closedAt,
-          quantity: size ?? 1,
-          pointValue: n.pv ?? 1,
-          entry: n.entry,
-          stop: n.stop,
-          exit: n.exit,
-          fees: feeTotal,
-          followedPlan,
-          mistakes,
-        } as Trade)
-      : null;
-  const calculated = closed ? netOf(closed, n.exit!) : null;
   const typedNet = netText.trim() ? readNumber(netText) : null;
-  const net = typedNet ?? calculated;
-  // The amount to re-sign: what is typed, else what the prices say, else the last one used.
+  // Prices are recorded, but they never decide the P&L: the trader types it.
+  const net = typedNet;
+  // The amount to re-sign when the Result switch is used: what is typed, else
+  // the last amount that was.
   const amount = useRef(0);
   const magnitude = (() => {
     const fromText = typedNet !== null && typedNet !== 0 ? Math.abs(typedNet) : null;
-    // Once an amount has been typed, the prices no longer speak for it.
-    const fromPrices =
-      !netText.trim() && calculated !== null && calculated !== 0 ? Math.abs(calculated) : null;
-    const value = fromText ?? fromPrices ?? amount.current;
+    const value = fromText ?? amount.current;
     if (value) amount.current = value;
     return value;
   })();
-  const r = net !== null && atRisk ? net / atRisk : null;
+  const r = net !== null && atRisk > 0 ? net / atRisk : null;
   const shownResult: Outcome = resultTouched
     ? result
     : net !== null
@@ -411,33 +355,18 @@ function TradeEditor({
     setNetText(String(sign === "0" ? 0 : sign === "-" ? -magnitude : magnitude));
   };
 
-  const usePrices = () => {
-    setNetText("");
-    setResultTouched(false);
-    setResult("win");
-    setBeSign("+");
-  };
-
   /**
-   * Picking a known instrument sets its contract size; anything else falls back
-   * to the last trade with that symbol, so nobody types the same number twice.
+   * Picking an instrument records the symbol, and quietly notes how that
+   * instrument is measured. Neither number is shown, and neither touches the
+   * size, the risk or the P&L.
    */
   const applySymbol = (value: string) => {
     const next = value.toUpperCase();
     setSymbol(next);
-    if (contractTouched || !next.trim()) return;
     const known = instrumentFor(next);
-    const last =
-      known ?? [...workspace.trades].reverse().find((t) => t.symbol === next.trim().toUpperCase());
-    if (known) {
-      setPointValue(String(known.pointValue));
-      setLotSize(String(known.lotSize));
-      setContractOpen(false);
-    } else if (last) {
-      setPointValue(String(last.pointValue));
-      if (last.lotSize) setLotSize(String(last.lotSize));
-      setContractOpen(false);
-    }
+    if (!known) return;
+    setPointValue(String(known.pointValue));
+    setLotSize(String(known.lotSize));
   };
 
   const setups = [...new Set(workspace.trades.map((t) => t.setup))].sort();
@@ -450,8 +379,8 @@ function TradeEditor({
     closed:
       closedAt && openedAt && closedAt < openedAt
         ? "This is before the trade opened"
-        : exit.trim() && !closedAt
-          ? "Add a closing time, or clear the exit price"
+        : (exit.trim() || netText.trim()) && !closedAt
+          ? "Add when it closed"
           : undefined,
     entry: n.entry !== null && n.entry > 0 ? undefined : "Enter the entry price",
     exit: exit.trim() && n.exit === null ? "This is not a number" : undefined,
@@ -467,10 +396,12 @@ function TradeEditor({
         : n.target !== null && n.entry !== null && n.target === n.entry
           ? "The target cannot equal the entry"
           : undefined,
-    size:
-      size !== null && size > 0 ? undefined : "Enter a size above zero",
-    lotSize: lotN > 0 ? undefined : "Enter how many units make a lot",
-    pv: n.pv !== null && n.pv > 0 ? undefined : "Enter a value above zero",
+    size: size !== null && size > 0 ? undefined : "Enter a size above zero",
+    risk: riskText.trim() && atRisk <= 0 ? "Enter an amount above zero" : undefined,
+    net:
+      exit.trim() && typedNet === null
+        ? "Enter the net P&L for this trade"
+        : undefined,
   };
   const valid = Object.values(errors).every((e) => !e);
   const show = (key: keyof typeof errors) => (tried ? errors[key] : undefined);
@@ -482,10 +413,12 @@ function TradeEditor({
         side,
         setup: setup.trim() || "No setup",
         openedAt,
-        closedAt: n.exit === null ? null : closedAt,
+        // A trade is closed when it has an exit price or a P&L. The P&L alone
+        // is enough — prices are optional now.
+        closedAt: n.exit !== null || typedNet !== null ? closedAt : null,
         quantity: Math.max(1, round4(size ?? 0)),
-        pointValue: n.pv!,
-        lotSize: lotN,
+        pointValue: Math.max(0, readNumber(pointValue) ?? 1) || 1,
+        lotSize: Math.max(0, readNumber(lotSize) ?? 1) || 1,
         entry: n.entry!,
         exit: n.exit,
         stop: n.stop,
@@ -494,6 +427,7 @@ function TradeEditor({
         followedPlan,
         mistakes,
         net: netText.trim() ? (readNumber(netText) ?? undefined) : undefined,
+        risk: atRisk > 0 ? atRisk : undefined,
         result: resultTouched ? result : undefined,
         feelings: feelings.length ? feelings : undefined,
         note: note.trim() || undefined,
@@ -585,9 +519,6 @@ function TradeEditor({
               <InstrumentPicker
                 symbol={symbol}
                 onSymbol={applySymbol}
-                pointValueText={pointValue}
-                onPointValue={setPointValue}
-                onLotSize={setLotSize}
                 custom={customInstruments}
                 onCustom={(instruments) => actions.setPrefs({ instruments })}
                 error={show("symbol")}
@@ -657,76 +588,36 @@ function TradeEditor({
 
           <Section
             title="Prices and size"
-            action={
-              <Segmented
-                label="Sizing method"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: "size", label: "Size from risk" },
-                  { value: "risk", label: "Risk from size" },
-                ]}
-              />
-            }
+            action={<span className="text-[12px] text-fg-3">Nothing is worked out for you</span>}
           >
             <div className="grid gap-3 @min-[30rem]/trade:grid-cols-2 @min-[48rem]/trade:grid-cols-4">
               <TextField label="Entry price" value={entry} onChange={setEntry} error={show("entry")} />
-              <TextField label="Exit price" value={exit} onChange={setExit} error={show("exit")} placeholder="Still open" />
+              <TextField
+                label="Exit price"
+                value={exit}
+                onChange={setExit}
+                error={show("exit")}
+                placeholder="Optional"
+              />
               <TextField label="Stop loss" value={stop} onChange={setStop} error={show("stop")} />
               <TextField label="Take profit" value={target} onChange={setTarget} error={show("target")} />
               <TextField
                 label="Risk"
-                suffix="%"
-                value={riskPct}
-                onChange={onRisk}
-                hint={`${money(wanted, account?.currency ?? "USD")} from a ${plainNumber(balance)} balance`}
-              />
-              <TextField
-                label="Lot size"
-                value={lotSize}
-                onChange={setLotSize}
-                hint="Units in one lot"
-                error={show("lotSize")}
+                suffix={account?.currency ?? "USD"}
+                value={riskText}
+                onChange={setRiskText}
+                hint="What you risked on it"
+                error={show("risk")}
               />
               <TextField
                 label="Position size"
                 suffix={unitLabel}
-                value={sizeText}
-                onChange={onSize}
-                hint={units ? `= ${plainNumber(units)} units` : lotN ? "Needs entry and stop" : "Needs a lot size"}
+                value={quantity}
+                onChange={setQuantity}
+                hint="As you entered it"
                 error={show("size")}
               />
               <TextField label="Fees" suffix={account?.currency ?? "USD"} value={fees} onChange={setFees} hint="Commission and swap" />
-              <div className="@min-[48rem]/trade:col-span-2">
-                <p className="mb-1 text-[13px] font-medium text-fg-2">Contract size</p>
-                {contractOpen ? (
-                  <input
-                    aria-label="Contract size"
-                    className="field"
-                    inputMode="decimal"
-                    value={pointValue}
-                    onChange={(e) => {
-                      setPointValue(e.target.value);
-                      setContractTouched(true);
-                    }}
-                    autoComplete="off"
-                  />
-                ) : (
-                  <div aria-label="Contract size" className="flex h-9 items-center justify-between gap-2 rounded-lg border border-line-strong bg-sunken pr-2 pl-3">
-                    <span className="num truncate text-[14px]">{plainNumber(n.pv ?? 1)}</span>
-                    <button
-                      type="button"
-                      onClick={() => setContractOpen(true)}
-                      className="shrink-0 text-[13px] font-medium text-accent-text hover:underline"
-                    >
-                      Change
-                    </button>
-                  </div>
-                )}
-                <p className="mt-1 text-[12px] text-fg-3">
-                  {contractTouched ? "Money per 1.00 of price movement" : "Set by instrument"}
-                </p>
-              </div>
             </div>
           </Section>
 
@@ -875,8 +766,7 @@ function TradeEditor({
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             {[
-              ["Amount at risk", atRisk === null ? "—" : money(atRisk, account?.currency ?? "USD")],
-              ["Risk", riskPct.trim() && Number.isFinite(pct) ? `${plainNumber(pct)}%` : "—"],
+              ["Amount at risk", atRisk > 0 ? money(atRisk, account?.currency ?? "USD") : "—"],
               ["Planned R:R", plannedRR ? `1 : ${plannedRR.toFixed(2)}` : "—"],
               ["Stop distance", stopDistance ? plainNumber(stopDistance) : "—"],
             ].map(([label, value]) => (
@@ -889,17 +779,8 @@ function TradeEditor({
 
           <div className="grid gap-3 border-t border-line pt-3.5">
             <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="mb-1.5">
                 <p className="text-[12px] text-fg-3">Result</p>
-                {resultTouched && (
-                  <button
-                    type="button"
-                    onClick={usePrices}
-                    className="no-print text-[12px] font-medium text-accent-text hover:underline"
-                  >
-                    Use prices
-                  </button>
-                )}
               </div>
               <Segmented
                 label="Result"
@@ -932,7 +813,8 @@ function TradeEditor({
             <div className="grid grid-cols-2 gap-3">
               <Field
                 label="Net P&amp;L"
-                hint={netText.trim() ? "Entered by hand" : "Calculated from prices"}
+                error={show("net")}
+                hint={netText.trim() ? "Entered by you" : "Type what the trade made or lost"}
               >
                 {(p) => (
                   <input
@@ -940,9 +822,7 @@ function TradeEditor({
                     className="field"
                     inputMode="decimal"
                     value={netText}
-                    placeholder={
-                      calculated === null ? "—" : money(calculated, account?.currency ?? "USD", { signed: true })
-                    }
+                    placeholder={account ? `in ${account.currency}` : "your result"}
                     onChange={(e) => setNetText(e.target.value)}
                     autoComplete="off"
                   />
@@ -954,7 +834,9 @@ function TradeEditor({
                   {r === null ? "—" : rMultiple(r)}
                   <span className="text-[13px] font-normal text-fg-3">R</span>
                 </p>
-                <p className="mt-1 text-[12px] text-fg-3">{r === null ? "Needs a stop" : "From prices"}</p>
+                <p className="mt-1 text-[12px] text-fg-3">
+                  {r === null ? "Needs the amount at risk" : "From the P&L and the risk"}
+                </p>
               </div>
             </div>
           </div>

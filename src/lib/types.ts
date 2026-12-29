@@ -138,6 +138,8 @@ export interface Trade {
   lotSize?: number;
   /** Net P&L entered by hand, which wins over the prices. */
   net?: number;
+  /** Money put at risk, entered by hand. Wins over the stop distance when set. */
+  risk?: number;
   /** Result chosen by hand: win, breakeven or loss. */
   result?: Outcome;
   fees: number;

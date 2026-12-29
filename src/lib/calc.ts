@@ -33,6 +33,9 @@ export interface ClosedTrade extends Trade {
 }
 
 export function riskOf(t: Trade, account: Account): number {
+  // A risk amount typed in by the trader is the truth; the stop is the fallback
+  // for trades recorded before that existed.
+  if (t.risk !== undefined && t.risk > EPS) return t.risk;
   const fromStop =
     t.stop === null ? 0 : Math.abs(t.entry - t.stop) * t.quantity * t.pointValue;
   if (fromStop > EPS) return fromStop;
