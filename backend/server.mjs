@@ -48,13 +48,25 @@ await mkdir(DIR, { recursive: true });
 
 const fileFor = (user) => join(DIR, `${user.replace(/[^A-Za-z0-9_-]/g, "")}.json`);
 
+/**
+ * The app is served from a different origin (localhost in development, whatever
+ * host it is built for), so every answer carries the headers a browser preflight
+ * asks for. The token travels in an Authorization header, never a cookie.
+ */
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, PUT, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type, x-journal-user",
+  "access-control-max-age": "86400",
+};
+
 const send = (res, status, body) => {
   if (body === undefined) {
-    res.writeHead(status).end();
+    res.writeHead(status, CORS).end();
     return;
   }
   const payload = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload) });
+  res.writeHead(status, { ...CORS, "content-type": "application/json", "content-length": Buffer.byteLength(payload) });
   res.end(payload);
 };
 
@@ -77,6 +89,9 @@ const readBody = (req) =>
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+
+  // A preflight is answered before any token is looked at.
+  if (req.method === "OPTIONS") return send(res, 204);
 
   // Anything else the app asks for is a mistake worth seeing out loud.
   if (url.pathname !== "/journal") return send(res, 404, { error: "not found" });
