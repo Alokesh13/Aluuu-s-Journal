@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, ImagePlus, Plus, X } from "lucide-react";
 import {
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -9,7 +10,8 @@ import {
 } from "react";
 import { accountOption, isFinished, statusLabel } from "../../lib/account";
 import { zonedTime } from "../../lib/dates";
-import { money, plainNumber, price, rMultiple } from "../../lib/format";
+import { currencySymbol, money, plainNumber, price, rMultiple } from "../../lib/format";
+import { accountBalances, closeTrades } from "../../lib/calc";
 import { bytesOf, readImage, shotsRoom, useNotice, type Shots } from "../../lib/image";
 import { actions, workspaceOf, useStore } from "../../lib/store";
 import { instrumentFor, unitFor } from "../../lib/instruments";
@@ -37,6 +39,7 @@ const sessionOf = (time: LocalTime) => {
 
 const text = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
 const round4 = (v: number) => Number(v.toFixed(4));
+const round2 = (v: number) => Math.round(v * 100) / 100;
 
 function Section({
   title,
@@ -266,7 +269,13 @@ function TradeEditor({
   const [target, setTarget] = useState(text(trade?.takeProfit));
   const [quantity, setQuantity] = useState(text(trade?.quantity) || "1");
   const [fees, setFees] = useState(text(trade?.fees) || "0");
-  const [riskText, setRiskText] = useState(text(trade?.risk));
+  // Risk is typed either as a share of the balance (the default) or as money.
+  const [riskMode, setRiskMode] = useState<"pct" | "amount">(
+    trade?.riskPct !== undefined && trade.riskPct > 0 ? "pct" : trade?.risk !== undefined ? "amount" : "pct",
+  );
+  const [riskText, setRiskText] = useState(
+    trade?.riskPct !== undefined && trade.riskPct > 0 ? text(trade.riskPct) : text(trade?.risk),
+  );
   // Recorded with the trade for the CSV export and for trades imported without a
   // P&L. Never shown, and never used to size a position.
   const [pointValue, setPointValue] = useState(text(trade?.pointValue) || "1");
@@ -297,10 +306,20 @@ function TradeEditor({
   const feeTotal = Math.abs(readNumber(fees) ?? 0);
   const stopDistance =
     n.entry !== null && n.stop !== null && n.entry !== n.stop ? Math.abs(n.entry - n.stop) : null;
-  // Everything about size and risk is typed by the trader — nothing is worked
-  // backwards from the account balance.
+  // Everything about size and risk is typed by the trader. The one exception is
+  // the risk itself: a percentage is turned into money against the balance, and
+  // the money is what the trade stores.
   const size = n.qty;
-  const atRisk = Math.abs(readNumber(riskText) ?? 0);
+  const balance = useMemo(() => {
+    if (!account) return 0;
+    const others = workspace.trades.filter((t) => t.id !== trade?.id);
+    const closed = closeTrades(others, accounts, prefs.breakevenBand);
+    return accountBalances(accounts, closed).get(accountId) ?? account.startingBalance;
+  }, [accounts, workspace.trades, accountId, account, trade?.id, prefs.breakevenBand]);
+  const riskPctValue = Math.max(0, readNumber(riskText) ?? 0);
+  const atRisk =
+    riskMode === "pct" ? round2((riskPctValue / 100) * balance) : Math.abs(readNumber(riskText) ?? 0);
+  const shareOfBalance = balance > 0 ? round2((atRisk / balance) * 100) : null;
   const unitLabel = unitFor(symbol);
   const plannedRR =
     n.target !== null && n.entry !== null && stopDistance ? Math.abs(n.target - n.entry) / stopDistance : null;
@@ -397,7 +416,7 @@ function TradeEditor({
           ? "The target cannot equal the entry"
           : undefined,
     size: size !== null && size > 0 ? undefined : "Enter a size above zero",
-    risk: riskText.trim() && atRisk <= 0 ? "Enter an amount above zero" : undefined,
+    risk: riskText.trim() && atRisk <= 0 ? "Enter a risk above zero" : undefined,
     net:
       exit.trim() && typedNet === null
         ? "Enter the net P&L for this trade"
@@ -428,6 +447,7 @@ function TradeEditor({
         mistakes,
         net: netText.trim() ? (readNumber(netText) ?? undefined) : undefined,
         risk: atRisk > 0 ? atRisk : undefined,
+        riskPct: riskMode === "pct" && riskPctValue > 0 ? riskPctValue : undefined,
         result: resultTouched ? result : undefined,
         feelings: feelings.length ? feelings : undefined,
         note: note.trim() || undefined,
@@ -588,7 +608,7 @@ function TradeEditor({
 
           <Section
             title="Prices and size"
-            action={<span className="text-[12px] text-fg-3">Nothing is worked out for you</span>}
+            action={<span className="text-[12px] text-fg-3">Sizes are yours; risk can be a % or a sum</span>}
           >
             <div className="grid gap-3 @min-[30rem]/trade:grid-cols-2 @min-[48rem]/trade:grid-cols-4">
               <TextField label="Entry price" value={entry} onChange={setEntry} error={show("entry")} />
@@ -601,14 +621,60 @@ function TradeEditor({
               />
               <TextField label="Stop loss" value={stop} onChange={setStop} error={show("stop")} />
               <TextField label="Take profit" value={target} onChange={setTarget} error={show("target")} />
-              <TextField
+              <Field
                 label="Risk"
-                suffix={account?.currency ?? "USD"}
-                value={riskText}
-                onChange={setRiskText}
-                hint="What you risked on it"
                 error={show("risk")}
-              />
+                hint={
+                  account
+                    ? riskMode === "pct"
+                      ? `= ${money(atRisk, account.currency)} of your ${money(balance, account.currency)} balance`
+                      : shareOfBalance === null
+                        ? "What you risked on it"
+                        : `= ${plainNumber(shareOfBalance)}% of your ${money(balance, account.currency)} balance`
+                    : "Choose an account first"
+                }
+              >
+                {(p) => (
+                  <div className="relative">
+                    <input
+                      {...p}
+                      className="field pr-[4.5rem]"
+                      inputMode="decimal"
+                      value={riskText}
+                      onChange={(e) => setRiskText(e.target.value)}
+                      autoComplete="off"
+                    />
+                    <div
+                      role="group"
+                      aria-label="Risk in"
+                      className="absolute inset-y-0 right-1.5 my-auto flex h-6 items-center gap-0.5 rounded-md border border-line bg-raised p-[2px]"
+                    >
+                      {(
+                        [
+                          ["pct", "%"],
+                          ["amount", currencySymbol(account?.currency ?? "USD")],
+                        ] as const
+                      ).map(([mode, glyph]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={riskMode === mode}
+                          title={mode === "pct" ? "Share of the balance" : "Amount of money"}
+                          onClick={() => setRiskMode(mode)}
+                          className={cn(
+                            "flex h-5 min-w-[1.5rem] items-center justify-center rounded px-1 text-[11.5px] font-semibold transition-colors",
+                            riskMode === mode
+                              ? "bg-sunken text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]"
+                              : "text-fg-3 hover:text-fg",
+                          )}
+                        >
+                          {glyph}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </Field>
               <TextField
                 label="Position size"
                 suffix={unitLabel}
@@ -766,7 +832,13 @@ function TradeEditor({
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             {[
-              ["Amount at risk", atRisk > 0 ? money(atRisk, account?.currency ?? "USD") : "—"],
+              [
+                "Amount at risk",
+                atRisk > 0
+                  ? money(atRisk, account?.currency ?? "USD") +
+                    (riskMode === "pct" ? ` (${plainNumber(riskPctValue)}%)` : "")
+                  : "—",
+              ],
               ["Planned R:R", plannedRR ? `1 : ${plannedRR.toFixed(2)}` : "—"],
               ["Stop distance", stopDistance ? plainNumber(stopDistance) : "—"],
             ].map(([label, value]) => (

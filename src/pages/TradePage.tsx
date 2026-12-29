@@ -66,7 +66,13 @@ export function TradePage({ id }: { id: string }) {
     [
       "At risk",
       money(risk, account.currency) +
-        (trade.risk !== undefined ? " (entered by you)" : trade.stop === null ? " (account default)" : " (from the stop)"),
+        (trade.riskPct !== undefined
+          ? ` (${plainNumber(trade.riskPct)}% of the balance)`
+          : trade.risk !== undefined
+            ? " (entered by you)"
+            : trade.stop === null
+              ? " (account default)"
+              : " (from the stop)"),
     ],
   ];
 
