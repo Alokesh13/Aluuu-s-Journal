@@ -1,0 +1,27 @@
+# The journal backend on Cloudflare.
+#
+#   npx wrangler d1 create aluuu-journal
+#     → copy the database_id into the binding below
+#   npx wrangler d1 execute aluuu-journal --remote --file backend/cloudflare/schema.sql
+#   npx wrangler r2 bucket create aluuu-journal
+#   npx wrangler secret put JOURNAL_TOKEN          # a long random string
+#   npx wrangler deploy
+#
+# Then build the app with:
+#   VITE_BACKEND_URL=https://aluuu-journal.<you>.workers.dev \
+#   VITE_BACKEND_TOKEN="<the same string>" npm run build
+
+name = "aluuu-journal"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aluuu-journal"
+database_id = "replace-with-the-id-wrangler-prints"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "aluuu-journal"
+
+# JOURNAL_TOKEN is a secret, not a var: `wrangler secret put JOURNAL_TOKEN`.

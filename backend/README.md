@@ -33,6 +33,59 @@ PUT {BASE}/journal
 * Any failure — a 401, a 500, no network — is shown in Settings as *"Not saved"*
   and the local copy keeps working. Nothing is lost.
 
+## Cloudflare Workers, D1 and R2
+
+[`cloudflare/`](./cloudflare) is the deployment this project is built for: a
+Worker that keeps the journal in **D1** and the volume in **R2**.
+
+| Store | What lives there | Why |
+| --- | --- | --- |
+| D1 `journals` | one row per account: the journal JSON, when it was saved | small, indexed reads on every sign-in |
+| R2 `journals/<id>/<timestamp>-<random>.json` | a snapshot of **every** save, newest ten kept | an undo history you can restore by hand |
+| R2 `journals/<id>/latest.json` | the journal itself, when it is too big for a D1 row | screenshots are data URLs, so this happens |
+
+A D1 row tops out around 1 MB, so anything over 900 KB is written to R2 and the
+row keeps the key instead; reading back follows the pointer. A failed snapshot
+never costs you the save — the live copy lands first.
+
+```sh
+npx wrangler d1 create aluuu-journal
+# put the printed database_id into backend/cloudflare/wrangler.toml
+npx wrangler d1 execute aluuu-journal --remote --file backend/cloudflare/schema.sql
+npx wrangler r2 bucket create aluuu-journal
+npx wrangler secret put JOURNAL_TOKEN          # a long random string
+npx wrangler deploy
+```
+
+```sh
+VITE_BACKEND_URL=https://aluuu-journal.<you>.workers.dev \
+VITE_BACKEND_TOKEN="<the same string>" \
+npm run build
+```
+
+`GET /health` on the Worker says whether both bindings are wired up. The Worker's
+logic is covered by `node backend/cloudflare/test.mjs` (41 checks: auth, CORS,
+204 on a miss, D1 writes, the R2 spill, snapshot pruning, refusals, id
+sanitising), which runs in plain Node 20+ against in-memory D1 and R2 stubs — no
+account, no network, no wrangler.
+
+Run-time rules, so nothing surprises you:
+
+* **8 MB** maximum document, refused with a 413.
+* Over **900 KB** the document lives in R2 and D1 keeps the key.
+* The newest **ten** snapshots per account are kept; older ones are deleted as
+  each save lands. A failed snapshot never fails the save.
+* Every answer carries CORS headers, and `OPTIONS` is answered before the token
+  is checked, so the app works from its own origin.
+
+To roll a journal back by hand, pull a snapshot and put it back:
+
+```sh
+npx wrangler r2 object get aluuu-journal/journals/<id>/<snapshot>.json --file old.json
+curl -X PUT "$WORKER/journal" -H "Authorization: Bearer $TOKEN" \
+  -H "X-Journal-User: <id>" --data-binary @old.json
+```
+
 ## A reference server
 
 [`server.mjs`](./server.mjs) implements exactly that, with no dependencies
@@ -53,9 +106,9 @@ is what the public site describes.
 
 ## Where it can live
 
-Anything that can answer those two verbs: a VPS, Fly.io, Railway, a Raspberry Pi,
-a Cloudflare Worker with KV, a Vercel function with Postgres, S3 behind a lambda.
-The reference server is meant to be read and replaced, not deployed as-is.
+Anything that can answer those two verbs: Cloudflare (above), a VPS, Fly.io,
+Railway, a Raspberry Pi, a Vercel function with Postgres, S3 behind a lambda. The
+plain Node server is meant to be read and replaced, not deployed as-is.
 
 ## Security, honestly
 
