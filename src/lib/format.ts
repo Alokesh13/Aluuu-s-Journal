@@ -12,6 +12,9 @@ const SYMBOL: Record<Currency, string> = {
   JPY: "¥",
 };
 
+/** The glyph in front of an amount, for the places a full figure is too wide. */
+export const currencySymbol = (currency: Currency): string => SYMBOL[currency];
+
 const cache = new Map<number, Intl.NumberFormat>();
 function digits(v: number, decimals: number): string {
   let f = cache.get(decimals);

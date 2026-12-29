@@ -140,6 +140,8 @@ export interface Trade {
   net?: number;
   /** Money put at risk, entered by hand. Wins over the stop distance when set. */
   risk?: number;
+  /** The same risk as a share of the balance, kept when it was entered that way. */
+  riskPct?: number;
   /** Result chosen by hand: win, breakeven or loss. */
   result?: Outcome;
   fees: number;
