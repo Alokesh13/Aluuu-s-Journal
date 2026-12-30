@@ -16,7 +16,7 @@ import { cn } from "../utils/cn";
 import { count, money } from "../lib/format";
 import { fullTypeLabel, isActive, statusLabel, statusOf, statusTone } from "../lib/account";
 import { AuthError, MIN_PASSWORD, changePassword, resetRecoveryCode, signOut, useAuth } from "../lib/auth";
-import { backendConfigured } from "../lib/backend";
+import { backendConfigured, backendName } from "../lib/backend";
 import { actions, useSyncState } from "../lib/store";
 import {
   ACCOUNT_STATUSES,
@@ -388,7 +388,7 @@ function AccountPanel() {
         : sync.status === "saving"
           ? "Saving to your account…"
           : sync.status === "saved"
-            ? `Saved to your backend${sync.at ? ` at ${new Date(sync.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}.`
+            ? `Saved to ${backendName}${sync.at ? ` at ${new Date(sync.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}.`
             : "Signed in. Changes save as you go.";
 
   return (
@@ -426,7 +426,7 @@ function AccountPanel() {
         </p>
         <p className="mt-2 text-[12px] leading-relaxed text-pretty text-fg-3">
           {backendConfigured
-            ? "This journal is also kept on your own backend, so the same account opens it on another device. It is still worth keeping a backup from Your data."
+            ? `This journal is also kept in ${backendName}, so the same account opens it on another device. It is still worth keeping a backup from Your data.`
             : "Accounts and trades are stored in this browser only, and this account keeps its own journal separate from anyone else's on the device. Download a copy from Your data before clearing site data or moving to another computer."}
         </p>
       </div>

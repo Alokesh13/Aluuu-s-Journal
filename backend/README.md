@@ -33,6 +33,45 @@ PUT {BASE}/journal
 * Any failure — a 401, a 500, no network — is shown in Settings as *"Not saved"*
   and the local copy keeps working. Nothing is lost.
 
+## Supabase for the table
+
+[`supabase/schema.sql`](./supabase/schema.sql) creates a `journals` table — one
+row per account, the journal as a `jsonb` document — and the policies that guard
+it. The app talks to it over Supabase's REST API, so there is no SDK in the bundle
+and no Supabase Auth involved: accounts and passwords stay in the browser, as they
+do with every other backend here.
+
+```sh
+# 1. create a project, then paste schema.sql into the SQL editor
+# 2. replace REPLACE-WITH-YOUR-TOKEN in that file with a long random string first
+npm run build   # with these set:
+#   VITE_SUPABASE_URL=https://<project>.supabase.co
+#   VITE_SUPABASE_ANON_KEY=<the publishable / anon key>
+#   VITE_BACKEND_TOKEN=<the same string as the policy>
+```
+
+What the app sends, so you can check it in the Supabase logs:
+
+```
+GET  {url}/rest/v1/journals?user_id=eq.<id>&select=payload,saved_at&limit=1
+POST {url}/rest/v1/journals?on_conflict=user_id
+     Prefer: resolution=merge-duplicates,return=minimal
+     [{ user_id, payload: { workspace, prefs, savedAt }, saved_at, updated_at }]
+```
+
+`user_id` is the id derived from the email, so the same account finds the same row
+on another device; `on_conflict=user_id` turns the write into an upsert. An
+optional `VITE_SUPABASE_TABLE` points at a table with another name.
+
+**About the token.** PostgREST can read the request headers, so the policy checks
+`x-journal-token` against the string in `journal_token_ok()`. That is a door with a
+shared key: anyone who can load the app can read that string from the bundle, open
+the same REST endpoint and read every row. It is a gate against a stranger who
+finds the URL, not a defence against a determined visitor. If you need more, put
+Supabase Auth in front and swap the policy for `auth.uid()` — the app's local
+accounts would have to become Supabase accounts for that, which is a different
+architecture.
+
 ## Cloudflare Workers, D1 and R2
 
 [`cloudflare/`](./cloudflare) is the deployment this project is built for: a
@@ -106,9 +145,13 @@ is what the public site describes.
 
 ## Where it can live
 
-Anything that can answer those two verbs: Cloudflare (above), a VPS, Fly.io,
-Railway, a Raspberry Pi, a Vercel function with Postgres, S3 behind a lambda. The
-plain Node server is meant to be read and replaced, not deployed as-is.
+Supabase (above), Cloudflare (above), a VPS, Fly.io, Railway, a Raspberry Pi, a
+Vercel function with Postgres, S3 behind a lambda. The plain Node server is meant
+to be read and replaced, not deployed as-is.
+
+Only one is used at a time. `VITE_BACKEND_URL` wins; without it,
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` select Supabase; without either,
+the journal stays in the browser and no request is ever made.
 
 ## Security, honestly
 
