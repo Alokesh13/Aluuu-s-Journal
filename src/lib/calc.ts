@@ -53,8 +53,30 @@ export function netOf(t: Trade, exit: number): number {
 export const outcomeOf = (value: number, threshold: number): Outcome =>
   Math.abs(value) <= threshold + EPS ? "even" : value > 0 ? "win" : "loss";
 
+/**
+ * The last answer, kept for as long as its inputs are the same object. Several
+ * screens ask for the same list during one render (the dashboard, a panel, the
+ * form's running balance), and a journal with thousands of trades should not be
+ * walked once per ask.
+ */
+let lastClosed: { trades: Trade[]; accounts: Account[]; band: number; out: ClosedTrade[] } | null = null;
+
 /** Closed trades with derived figures, oldest close first. */
 export function closeTrades(trades: Trade[], accounts: Account[], band: number): ClosedTrade[] {
+  if (
+    lastClosed &&
+    lastClosed.trades === trades &&
+    lastClosed.accounts === accounts &&
+    lastClosed.band === band
+  ) {
+    return lastClosed.out;
+  }
+  const out = deriveClosed(trades, accounts, band);
+  lastClosed = { trades, accounts, band, out };
+  return out;
+}
+
+function deriveClosed(trades: Trade[], accounts: Account[], band: number): ClosedTrade[] {
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const out: ClosedTrade[] = [];
   for (const t of trades) {

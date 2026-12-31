@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, Download, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Download, Pencil, Upload } from "lucide-react";
+import { startTransition, useMemo, useState } from "react";
 import { useEmptyState } from "../components/dashboard/EmptyStates";
 import { useDialogs } from "../components/forms/dialogs";
 import { FilterChips } from "../components/shell/FilterChips";
@@ -56,6 +56,10 @@ function OpenPositions() {
 
 export function TradeTable({ trades }: { trades: ClosedTrade[] }) {
   const { workspace, mixed, unit, href } = useView();
+  const { openTrade } = useDialogs();
+  // The row is a summary; the pencil opens the very same form the trade page
+  // does, so a number can be corrected without leaving the log.
+  const edit = (t: ClosedTrade) => openTrade({ trade: workspace.trades.find((w) => w.id === t.id) ?? t });
   const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: "closed", down: true });
   const [shown, setShown] = useState(PAGE);
   const accounts = new Map(workspace.accounts.map((a) => [a.id, a.name]));
@@ -75,7 +79,7 @@ export function TradeTable({ trades }: { trades: ClosedTrade[] }) {
       <th className={className} aria-sort={active ? (sort.down ? "descending" : "ascending") : "none"}>
         <button
           type="button"
-          onClick={() => setSort({ key, down: active ? !sort.down : true })}
+          onClick={() => startTransition(() => setSort({ key, down: active ? !sort.down : true }))}
           className={cn("inline-flex items-center gap-1 font-medium hover:text-fg", active && "text-fg")}
         >
           {label}
@@ -109,6 +113,9 @@ export function TradeTable({ trades }: { trades: ClosedTrade[] }) {
             <th className={at.review}>Review</th>
             {head("r", "R", cn("text-right", unit === "money" && at.second))}
             {head("net", "Net P&L", cn("text-right", unit === "r" && at.second))}
+            <th className="w-9">
+              <span className="sr-only">Edit</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -161,6 +168,19 @@ export function TradeTable({ trades }: { trades: ClosedTrade[] }) {
                 >
                   {money(t.net, t.currency, { signed: true })}
                 </td>
+                <td className="w-9 text-right">
+                  <button
+                    type="button"
+                    aria-label={`Edit ${t.symbol} trade`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      edit(t);
+                    }}
+                    className="rounded-md p-1.5 text-fg-3 transition-colors hover:bg-line hover:text-fg"
+                  >
+                    <Pencil size={13} aria-hidden />
+                  </button>
+                </td>
               </tr>
             );
           })}
@@ -168,7 +188,7 @@ export function TradeTable({ trades }: { trades: ClosedTrade[] }) {
       </table>
       {shown < trades.length && (
         <div className="no-print flex items-center gap-3 border-t border-line px-4 py-3 text-[13px] text-fg-2">
-          <Button onClick={() => setShown(shown + PAGE)}>
+          <Button onClick={() => startTransition(() => setShown(shown + PAGE))}>
             Show {Math.min(PAGE, trades.length - shown)} more
           </Button>
           {shown} of {trades.length} shown
@@ -201,7 +221,8 @@ export function LogPage() {
           </div>
         )}
         {ready && <OpenPositions />}
-        {empty ?? <TradeTable key={trades.length} trades={trades} />}
+        {/* No key: switching filters must not lose the sort or the page. */}
+        {empty ?? <TradeTable trades={trades} />}
       </div>
     </>
   );

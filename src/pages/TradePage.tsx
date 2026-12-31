@@ -10,6 +10,7 @@ import { OUTCOME_LABEL } from "../lib/filters";
 import { money, plainNumber, price, rMultiple } from "../lib/format";
 import { navigate } from "../lib/router";
 import { actions } from "../lib/store";
+import { toast } from "../lib/toast";
 import { useView } from "../lib/view";
 import { cn } from "../utils/cn";
 
@@ -36,7 +37,15 @@ export function TradePage({ id }: { id: string }) {
     );
   }
 
-  const net = trade.exit !== null && trade.closedAt !== null ? netOf(trade, trade.exit) : null;
+  // The trader's own P&L is the number that was typed, and it wins. Prices are
+  // only a fallback for trades recorded before a P&L could be entered, and a
+  // trade with a typed P&L is closed even when no exit price was given.
+  const net =
+    trade.net !== undefined
+      ? trade.net
+      : trade.closedAt !== null && trade.exit !== null
+        ? netOf(trade, trade.exit)
+        : null;
   const risk = riskOf(trade, account);
   const rr =
     trade.takeProfit !== undefined && trade.stop !== null && Math.abs(trade.entry - trade.stop) > 0
@@ -61,7 +70,10 @@ export function TradePage({ id }: { id: string }) {
     ["Take profit", trade.takeProfit === undefined ? "–" : price(trade.takeProfit)],
     ["Planned R:R", rr ? `1 : ${rr.toFixed(2)}` : "–"],
     ["Result", trade.result ? OUTCOME_LABEL[trade.result] : trade.net !== undefined ? "From your P&L" : "From prices"],
-    ["Net P&L", trade.net !== undefined ? "Entered by you" : "Calculated from prices"],
+    [
+      "Net P&L",
+      trade.net !== undefined ? "Entered by you" : trade.exit !== null ? "From the prices" : "Not entered yet",
+    ],
     ["Fees", money(trade.fees, account.currency)],
     [
       "At risk",
@@ -111,6 +123,7 @@ export function TradePage({ id }: { id: string }) {
                   <Button
                     onClick={() => {
                       actions.deleteTrade(trade.id);
+                      toast(`${trade.symbol} trade deleted.`);
                       navigate(href("/log"), { replace: true });
                     }}
                   >

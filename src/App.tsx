@@ -6,6 +6,7 @@ import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordPages";
 import { useAuthState } from "./lib/auth";
 import { useAppTheme } from "./lib/theme";
 import { Sidebar, TabBar } from "./components/shell/Sidebar";
+import { Toaster } from "./components/shell/Toaster";
 import { navigate } from "./lib/router";
 import { useView, ViewProvider } from "./lib/view";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -101,6 +102,7 @@ function Shell() {
         </main>
       </div>
       <TabBar />
+      <Toaster />
     </div>
   );
 }
