@@ -247,6 +247,10 @@
   .auth-in {
     animation: auth-in 260ms var(--ease-out-soft) both;
   }
+  /* A saved-trade confirmation: rises into place, and is gone before it nags. */
+  .toast-in {
+    animation: toast-in 180ms var(--ease-out-soft) both;
+  }
 
   .card {
     border: 1px solid var(--line);
@@ -532,6 +536,13 @@
   from {
     opacity: 0;
     translate: 0 8px;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    scale: 0.98;
   }
 }
 

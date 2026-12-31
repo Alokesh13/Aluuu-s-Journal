@@ -15,11 +15,49 @@ function read(): string {
 
 let current = read();
 
+/**
+ * Where the reader had scrolled to on each page. Coming back from a trade to the
+ * log should land on the row that was clicked, not at the top of the list.
+ */
+const scrolled = new Map<string, number>();
+const pageOf = (to: string) => to.split("?")[0];
+
+function remember(page: string) {
+  try {
+    scrolled.set(page, window.scrollY);
+  } catch {
+    // No viewport to speak of (a test, a print job).
+  }
+}
+
+function restore(page: string) {
+  let top = 0;
+  try {
+    top = scrolled.get(page) ?? 0;
+  } catch {
+    return;
+  }
+  const jump = () => {
+    try {
+      window.scrollTo({ top, left: 0, behavior: "instant" as ScrollBehavior });
+    } catch {
+      // Blocked; the page is simply at the top.
+    }
+  };
+  jump();
+  // The arriving screen is still laying out at this point, so settle again once
+  // it has: a restored offset on a short page would otherwise be clamped away.
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(jump);
+  else window.setTimeout(jump, 0);
+}
+
 function sync() {
   const next = read();
   if (next === current) return;
+  remember(pageOf(current));
   current = next;
   emit();
+  restore(pageOf(next));
 }
 window.addEventListener("hashchange", sync);
 window.addEventListener("popstate", sync);
@@ -29,6 +67,7 @@ const pathOf = (to: string) => to.split("?")[0];
 export function navigate(to: string, opts: { replace?: boolean; overlay?: boolean } = {}) {
   if (to === current) return;
   const samePage = pathOf(to) === pathOf(current);
+  if (!samePage) remember(pathOf(current));
   try {
     // Replacing keeps the entry's own state, so an open panel can still be stepped back from.
     if (opts.replace) window.history.replaceState(window.history.state, "", `#${to}`);
@@ -39,8 +78,8 @@ export function navigate(to: string, opts: { replace?: boolean; overlay?: boolea
   current = to;
   // "instant" overrides the stylesheet's smooth scrolling: a new page should
   // already be at its top, not scroll there while the reader waits.
-  if (!samePage) window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
   emit();
+  if (!samePage) restore(pathOf(to));
 }
 
 /**

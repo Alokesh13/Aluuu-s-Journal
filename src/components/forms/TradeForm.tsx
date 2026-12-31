@@ -14,6 +14,7 @@ import { currencySymbol, money, plainNumber, price, rMultiple } from "../../lib/
 import { accountBalances, closeTrades } from "../../lib/calc";
 import { bytesOf, readImage, shotsRoom, useNotice, type Shots } from "../../lib/image";
 import { actions, workspaceOf, useStore } from "../../lib/store";
+import { toast } from "../../lib/toast";
 import { instrumentFor, unitFor } from "../../lib/instruments";
 import { FEELINGS, MISTAKES, type DayKey, type LocalTime, type Outcome, type Side, type Trade } from "../../lib/types";
 import { useView } from "../../lib/view";
@@ -422,6 +423,14 @@ function TradeEditor({
         ? "Enter the net P&L for this trade"
         : undefined,
   };
+  // Editing a trade must not quietly rewrite the money that was recorded: a
+  // percentage is stored as money against the balance of the day it was entered,
+  // so it is only recomputed when the percentage itself was touched.
+  const riskTouched =
+    trade === undefined ||
+    (riskMode === "pct"
+      ? trade.riskPct === undefined || riskPctValue !== trade.riskPct
+      : Math.abs(readNumber(riskText) ?? 0) !== Math.abs(trade.risk ?? 0));
   const valid = Object.values(errors).every((e) => !e);
   const show = (key: keyof typeof errors) => (tried ? errors[key] : undefined);
 
@@ -446,7 +455,7 @@ function TradeEditor({
         followedPlan,
         mistakes,
         net: netText.trim() ? (readNumber(netText) ?? undefined) : undefined,
-        risk: atRisk > 0 ? atRisk : undefined,
+        risk: atRisk > 0 ? (riskTouched || trade?.risk === undefined ? atRisk : trade.risk) : undefined,
         riskPct: riskMode === "pct" && riskPctValue > 0 ? riskPctValue : undefined,
         result: resultTouched ? result : undefined,
         feelings: feelings.length ? feelings : undefined,
@@ -460,6 +469,7 @@ function TradeEditor({
     setTried(true);
     if (!payload) return;
     actions.saveTrade({ ...payload, id: trade?.id });
+    toast(trade ? `${payload.symbol} trade updated.` : `${payload.symbol} trade saved.`);
     onDone(keepOpen.current);
     keepOpen.current = false;
   };
