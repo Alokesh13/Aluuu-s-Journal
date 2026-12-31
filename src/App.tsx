@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { DialogProvider } from "./components/forms/dialogs";
 import { LandingPage } from "./landing/LandingPage";
 import { AuthPage } from "./pages/AuthPage";
-import { RecoverPage } from "./pages/PasswordPages";
+import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordPages";
 import { useAuthState } from "./lib/auth";
 import { useAppTheme } from "./lib/theme";
 import { Sidebar, TabBar } from "./components/shell/Sidebar";
@@ -107,9 +107,11 @@ function Shell() {
 
 /** The marketing site is public. Everything else needs an account. */
 const PUBLIC_PATHS = new Set(["/", "/home"]);
-const AUTH_PATHS = new Set(["/login", "/signup", "/recover"]);
+const AUTH_PATHS = new Set(["/login", "/signup", "/forgot"]);
+/** Reachable signed out, and it decides for itself whether a link has arrived. */
+const RESET_PATH = "/reset-password";
 
-/** Shown for the moment it takes to read the stored session. */
+/** Shown for the moment it takes to check a stored cloud session. */
 function Booting() {
   return (
     <div className="grid min-h-dvh place-items-center bg-bg text-fg-2">
@@ -133,13 +135,14 @@ function Root() {
       return;
     }
     // Signed out? Remember where they wanted to go, then ask them to sign in.
-    if (!user && !PUBLIC_PATHS.has(path) && !AUTH_PATHS.has(path)) {
+    if (!user && !PUBLIC_PATHS.has(path) && !AUTH_PATHS.has(path) && path !== RESET_PATH) {
       navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true });
     }
   }, [path, user, ready]);
 
+  if (path === RESET_PATH) return <ResetPasswordPage />;
   if (AUTH_PATHS.has(path)) {
-    if (path === "/recover") return <RecoverPage />;
+    if (path === "/forgot") return <ForgotPasswordPage />;
     if (user) return null;
     return <AuthPage mode={path === "/signup" ? "signup" : "login"} />;
   }

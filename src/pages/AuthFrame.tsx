@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { navigate } from "../lib/router";
 
 /**
- * The chrome shared by every signed-out screen: sign in, sign up and recovery.
- * Keeping it in one place means the pages cannot drift apart in spacing or in
- * the way the logo behaves.
+ * The chrome shared by every signed-out screen: sign in, sign up, forgot
+ * password and the reset form. Keeping it in one place means the four pages
+ * cannot drift apart in spacing or in the way the logo behaves.
  */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
