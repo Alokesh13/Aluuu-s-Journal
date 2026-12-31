@@ -10,7 +10,7 @@ import type {
   Workspace,
 } from "./types";
 import { normalizeAccount } from "./account";
-import { backendConfigured, pushJournal } from "./backend";
+import { pushJournal } from "./cloud";
 import { DEFAULT_CHECKLIST, DEFAULT_ZONE } from "./types";
 
 /* ----------------------------------------------------------------- storage */
@@ -162,39 +162,6 @@ export function setActiveUser(id: string) {
   listeners.forEach((l) => l());
 }
 
-/**
- * Moves everything saved under one account id to another. Used once, when an
- * account created by an older build is given the id its email derives.
- */
-export function rekeyUser(from: string, to: string) {
-  if (from === to) return;
-  const prefix = `fillbook.${from}.`;
-  const moved: [string, string][] = [];
-  try {
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const name = window.localStorage.key(i);
-      if (name?.startsWith(prefix)) moved.push([name, `fillbook.${to}.${name.slice(prefix.length)}`]);
-    }
-  } catch {
-    // Storage is blocked: there is nothing saved under either id to move.
-  }
-  for (const [oldKey, newKey] of moved) {
-    const value = storage.get(oldKey);
-    if (value !== null && storage.get(newKey) === null) storage.set(newKey, value);
-    try {
-      window.localStorage.removeItem(oldKey);
-    } catch {
-      // Nothing to remove.
-    }
-  }
-  if (userId === from) {
-    userId = to;
-    storage.set("fillbook.user", to);
-    state = load();
-    listeners.forEach((l) => l());
-  }
-}
-
 /** Another namespace's workspace, read without switching the store to it. */
 export function storedWorkspaceFor(id: string): Workspace | null {
   const raw = storage.get(`fillbook.${id}.journal`);
@@ -207,7 +174,7 @@ export function storedWorkspaceFor(id: string): Workspace | null {
   }
 }
 
-/* ------------------------------------------------------------- backend sync */
+/* --------------------------------------------------------------- cloud sync */
 
 export type SyncStatus = "local" | "idle" | "saving" | "saved" | "error";
 
@@ -236,44 +203,35 @@ const subscribeSync = (listener: () => void) => {
 export const useSyncState = (): SyncState => useSyncExternalStore(subscribeSync, () => sync);
 export const getSyncState = () => sync;
 
-let syncUserId: string | null = null;
+let cloudUserId: string | null = null;
 let applying = false;
 let pushing = false;
 let queued = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * Points saving at a signed-in account. Without a backend there is nothing to
- * point at, and every save stays in this browser.
- */
-export function attachSync(id: string) {
-  syncUserId = id;
-  setSync({ status: backendConfigured ? "idle" : "local", at: null, message: undefined });
+/** Points saving at a signed-in account. Pair with setActiveUser. */
+export function attachCloud(id: string) {
+  cloudUserId = id;
+  setSync({ status: "idle", at: null, message: undefined });
 }
 
-export function detachSync() {
-  syncUserId = null;
+export function detachCloud() {
+  cloudUserId = null;
   if (timer) clearTimeout(timer);
   timer = null;
   setSync({ status: "local", at: null, message: undefined });
 }
 
-/**
- * Replaces local state with something fetched from the backend, without echoing
- * it back. The local cache is written through, so a reload before the next edit
- * still opens the journal that came down.
- */
+/** Replaces local state with something fetched from the cloud, without echoing it back. */
 export function hydrate(next: Partial<State>) {
   applying = true;
-  if (next.workspace) writeJson("journal", next.workspace);
-  if (next.prefs) writeJson("prefs", next.prefs);
   state = { ...state, ...next };
   listeners.forEach((l) => l());
   applying = false;
 }
 
 function schedulePush() {
-  if (!syncUserId || !backendConfigured) return;
+  if (!cloudUserId) return;
   if (timer) clearTimeout(timer);
   setSync({ status: "saving", message: undefined });
   timer = setTimeout(() => {
@@ -283,7 +241,7 @@ function schedulePush() {
 }
 
 async function flushPush() {
-  const id = syncUserId;
+  const id = cloudUserId;
   if (!id) return;
   if (pushing) {
     queued = true;
@@ -291,12 +249,12 @@ async function flushPush() {
   }
   pushing = true;
   try {
-    const at = await pushJournal(id, {
+    await pushJournal(id, {
       workspace: state.workspace,
       prefs: state.prefs,
       savedAt: new Date().toISOString(),
     });
-    setSync({ status: "saved", at: at ?? new Date().toISOString(), message: undefined });
+    setSync({ status: "saved", at: new Date().toISOString(), message: undefined });
   } catch (error) {
     setSync({ status: "error", message: error instanceof Error ? error.message : "Could not save." });
   } finally {
@@ -317,10 +275,10 @@ export async function pushNow(): Promise<void> {
 
 // A tab that is being closed should not lose its last edit to the debounce.
 window.addEventListener("pagehide", () => {
-  if (syncUserId && backendConfigured) void flushPush();
+  if (cloudUserId) void flushPush();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden" && syncUserId && backendConfigured) void flushPush();
+  if (document.visibilityState === "hidden" && cloudUserId) void flushPush();
 });
 
 /* ----------------------------------------------------------------- actions */

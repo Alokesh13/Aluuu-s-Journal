@@ -15,8 +15,7 @@ import {
 import { cn } from "../utils/cn";
 import { count, money } from "../lib/format";
 import { fullTypeLabel, isActive, statusLabel, statusOf, statusTone } from "../lib/account";
-import { AuthError, MIN_PASSWORD, changePassword, resetRecoveryCode, signOut, useAuth } from "../lib/auth";
-import { backendConfigured, backendName } from "../lib/backend";
+import { AuthError, MIN_PASSWORD, authMode, changePassword, signOut, useAuth } from "../lib/auth";
 import { actions, useSyncState } from "../lib/store";
 import {
   ACCOUNT_STATUSES,
@@ -152,7 +151,7 @@ export function SettingsPage() {
         <Panel title="Display">
           <Row
             title="Theme"
-            text="Saved for this account in this browser."
+            text={authMode === "cloud" ? "Saved with your journal, so every device you sign in on matches." : "Saved for you on this device."}
           >
             <Segmented
               label="Theme"
@@ -381,14 +380,14 @@ function AccountPanel() {
       : null;
 
   const syncLine =
-    !backendConfigured
-      ? "Saved in this browser."
+    authMode === "local"
+      ? "Saved on this device only."
       : sync.status === "error"
         ? `Not saved: ${sync.message ?? "the server could not be reached"}. Your edits are still on this device.`
         : sync.status === "saving"
           ? "Saving to your account…"
           : sync.status === "saved"
-            ? `Saved to ${backendName}${sync.at ? ` at ${new Date(sync.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}.`
+            ? `Saved to your account${sync.at ? ` at ${new Date(sync.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}.`
             : "Signed in. Changes save as you go.";
 
   return (
@@ -400,7 +399,6 @@ function AccountPanel() {
         </Button>
       </Row>
       <ChangePasswordRow />
-      <RecoveryRow />
       <div className="border-t border-line px-4 py-3">
         <p
           role="status"
@@ -417,7 +415,7 @@ function AccountPanel() {
                 ? "bg-accent"
                 : sync.status === "saving"
                   ? "bg-fg-3"
-                  : backendConfigured
+                  : authMode === "cloud"
                     ? "bg-profit"
                     : "bg-fg-3",
             )}
@@ -425,8 +423,8 @@ function AccountPanel() {
           {syncLine}
         </p>
         <p className="mt-2 text-[12px] leading-relaxed text-pretty text-fg-3">
-          {backendConfigured
-            ? `This journal is also kept in ${backendName}, so the same account opens it on another device. It is still worth keeping a backup from Your data.`
+          {authMode === "cloud"
+            ? "This journal is stored with your account, so signing in on another device brings your accounts, trades, notes and settings with you. It is still worth keeping a backup from Your data."
             : "Accounts and trades are stored in this browser only, and this account keeps its own journal separate from anyone else's on the device. Download a copy from Your data before clearing site data or moving to another computer."}
         </p>
       </div>
@@ -435,123 +433,9 @@ function AccountPanel() {
 }
 
 /**
- * The recovery code, and the way to replace one that has been lost. A code is
- * shown once at sign-up, so being able to mint a new one is the safety net for
- * the safety net.
- */
-function RecoveryRow() {
-  const [open, setOpen] = useState(false);
-  const [current, setCurrent] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [issued, setIssued] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  function close() {
-    setOpen(false);
-    setCurrent("");
-    setError(null);
-    setIssued(null);
-  }
-
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      setIssued(await resetRecoveryCode(current));
-      setCurrent("");
-    } catch (caught) {
-      setError(caught instanceof AuthError ? caught.message : "Something went wrong. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="border-t border-line px-4 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium">Recovery code</p>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-pretty text-fg-3">
-            The one way back in if the password is forgotten. Shown once, never emailed.
-          </p>
-        </div>
-        {!open && (
-          <Button onClick={() => setOpen(true)} className="shrink-0">
-            New code
-          </Button>
-        )}
-      </div>
-
-      {open && (
-        <div className="mt-3">
-          {issued ? (
-            <div className="grid gap-2">
-              <div className="rounded-lg border border-line-strong bg-raised px-3 py-2.5">
-                <p className="text-[11.5px] font-medium tracking-wide text-fg-3 uppercase">New recovery code</p>
-                <p role="status" className="num mt-1 text-[17px] font-semibold tracking-[0.18em]">
-                  {issued}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(issued).then(
-                      () => setCopied(true),
-                      () => setCopied(false),
-                    );
-                  }}
-                >
-                  {copied ? "Copied" : "Copy code"}
-                </Button>
-                <Button onClick={close}>Done</Button>
-              </div>
-              <p className="text-[11.5px] leading-relaxed text-pretty text-fg-3">
-                The previous code no longer works. Keep this one somewhere other than this browser.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={onSubmit} className="grid gap-2">
-              <Field label="Current password">
-                {(p) => (
-                  <input
-                    {...p}
-                    className="field"
-                    type="password"
-                    autoComplete="current-password"
-                    value={current}
-                    onChange={(e) => setCurrent(e.target.value)}
-                    placeholder="••••••••"
-                  />
-                )}
-              </Field>
-              {error && (
-                <p role="alert" className="text-[12px] text-pretty text-fg">
-                  {error}
-                </p>
-              )}
-              <div className="flex gap-2">
-                <Button type="submit" variant="primary" disabled={busy}>
-                  {busy ? "Working…" : "Issue a new code"}
-                </Button>
-                <Button type="button" variant="ghost" onClick={close}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
  * Changing the password from inside the journal. The current password is always
- * checked first, against the stored hash, so a walk-past on an unlocked machine
- * cannot lock the owner out.
+ * checked first — on the server in cloud mode, against the stored hash locally —
+ * so a walk-past on an unlocked machine cannot lock the owner out.
  */
 function ChangePasswordRow() {
   const [open, setOpen] = useState(false);
@@ -604,7 +488,9 @@ function ChangePasswordRow() {
         <div className="min-w-52 flex-1">
           <p className="font-medium">Password</p>
           <p className="text-[13px] text-pretty text-fg-2">
-            Change the password for this account. Your current one is checked first.
+            {authMode === "cloud"
+              ? "Change the password you sign in with on every device. Your current one is checked first."
+              : "Change the password for this device's account. Your current one is checked first."}
           </p>
         </div>
         <Button
@@ -691,8 +577,9 @@ function ChangePasswordRow() {
             </Button>
           </div>
           <p className="text-[11.5px] leading-relaxed text-pretty text-fg-3">
-            Forgotten the current one? Sign out and use “Forgot password?” on the sign-in screen with your recovery
-            code.
+            {authMode === "cloud"
+              ? "Forgotten the current one? Sign out and use “Forgot password?” on the sign-in screen."
+              : "This journal has no email service, so a forgotten password cannot be recovered here."}
           </p>
         </form>
       )}

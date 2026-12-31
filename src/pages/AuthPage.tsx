@@ -4,12 +4,12 @@ import { Button, Field } from "../components/ui";
 import {
   AuthError,
   MIN_PASSWORD,
+  authMode,
   emailProblem,
   nameProblem,
   passwordProblem,
   signIn,
   signUp,
-  confirmSignUp,
 } from "../lib/auth";
 import { navigate, useRoute } from "../lib/router";
 import { useAppTheme } from "../lib/theme";
@@ -28,7 +28,7 @@ const COPY = {
   },
   signup: {
     title: "Create your journal",
-    lead: "One account per trader, kept in this browser. You get a recovery code at the end.",
+    lead: "One account per trader. Sign in on any device and your journal is already there.",
     submit: "Create account",
     alt: "Already have an account?",
     altAction: "Sign in",
@@ -53,8 +53,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
-  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
   const copy = COPY[mode];
@@ -87,13 +86,15 @@ export function AuthPage({ mode }: { mode: Mode }) {
     setBusy(true);
     try {
       if (mode === "signup") {
-        // The code is shown once, before the journal opens: it is the only way
-        // back in if the password is forgotten.
         const result = await signUp({ name, email, password });
-        setRecoveryCode(result.recoveryCode);
-        return;
+        if (result.needsConfirmation) {
+          // The project asks new accounts to confirm their email first.
+          setSentTo(email.trim());
+          return;
+        }
+      } else {
+        await signIn({ email, password });
       }
-      await signIn({ email, password });
       navigate(next, { replace: true });
     } catch (caught) {
       setError(caught instanceof AuthError ? caught.message : "Something went wrong. Try again.");
@@ -117,49 +118,25 @@ export function AuthPage({ mode }: { mode: Mode }) {
           </p>
         )}
 
-        {recoveryCode ? (
-          <div className="mt-4 grid gap-3">
-            <p className="text-[13px] leading-relaxed text-pretty text-fg-2">
-              Account created. This is your recovery code — the one way back in if you forget the password. It is shown
-              once and never emailed.
+        {sentTo ? (
+          <div className="mt-5 grid gap-3">
+            <p
+              role="status"
+              className="rounded-lg border border-line-strong bg-raised px-3 py-2.5 text-[12.5px] leading-relaxed text-pretty text-fg"
+            >
+              Account created. Supabase sent a confirmation link to <span className="font-medium">{sentTo}</span> —
+              open it, then sign in here.
             </p>
-            <div className="rounded-lg border border-line-strong bg-raised px-3 py-3">
-              <p className="text-[11.5px] font-medium tracking-wide text-fg-3 uppercase">Recovery code</p>
-              <p role="status" className="num mt-1.5 text-[19px] font-semibold tracking-[0.18em]">
-                {recoveryCode}
-              </p>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button
-                variant="ghost"
-                className="h-9 text-[12.5px]"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(recoveryCode).then(
-                    () => setCopied(true),
-                    () => setCopied(false),
-                  );
-                }}
-              >
-                {copied ? "Copied" : "Copy code"}
-              </Button>
-              <Button
-                variant="primary"
-                className="h-9 text-[12.5px]"
-                onClick={() => {
-                  void confirmSignUp().then(
-                    () => navigate(next, { replace: true }),
-                    (caught) =>
-                      setError(caught instanceof AuthError ? caught.message : "Could not open the journal."),
-                  );
-                }}
-              >
-                I have written it down
-              </Button>
-            </div>
-            <p className="text-[11.5px] leading-relaxed text-pretty text-fg-3">
-              Keep it somewhere other than this browser. Without it, a forgotten password cannot be recovered — there is no
-              email to fall back on.
-            </p>
+            <Button
+              variant="primary"
+              className="h-10 w-full text-[13.5px]"
+              onClick={() => {
+                setSentTo(null);
+                navigate("/login", { replace: true });
+              }}
+            >
+              Go to sign in
+            </Button>
           </div>
         ) : (
           <form ref={formRef} noValidate onSubmit={onSubmit} className="mt-5 grid gap-3.5">
@@ -228,7 +205,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
               <div className="-mt-1.5 flex justify-end">
                 <button
                   type="button"
-                  onClick={() => navigate("/recover")}
+                  onClick={() => navigate("/forgot")}
                   className="rounded-md px-1 py-0.5 text-[12.5px] text-fg-2 transition-colors hover:text-fg active:scale-[0.98]"
                 >
                   Forgot password?
@@ -264,9 +241,9 @@ export function AuthPage({ mode }: { mode: Mode }) {
       </div>
 
       <p className="mt-3 text-[11.5px] leading-relaxed text-pretty text-fg-3">
-        This journal has no server: accounts, trades and screenshots stay in this browser, and the password protects the
-        journal on this device only — it is hashed, never stored. Sign in on another computer and you start a separate
-        journal; use Settings → Your data to move one across.
+        {authMode === "cloud"
+          ? "Your journal is stored with your account, so signing in on your phone, laptop or any other browser brings your accounts, trades, notes and settings with you. Passwords are handled by Supabase and never touch this app's own storage."
+          : "This journal has no server. Accounts, trades and screenshots stay in this browser, and the password protects the journal on this device only — it is hashed, never stored. Signing in on another computer starts an empty journal; use Settings → Download data to move one across."}
       </p>
 
       <p className="mt-2 text-[11.5px] text-fg-3">
